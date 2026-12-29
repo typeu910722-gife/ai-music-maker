@@ -66,11 +66,11 @@ def load(path, sr=SR, mono=False):
     path = Path(path)
     if not path.is_file():
         raise MusicError(f"找不到音檔：{path}")
-    ch = 1 if mono else 2
-    r = subprocess.run([ffmpeg(), "-v", "error", "-i", str(path), "-f", "f32le", "-ac", str(ch), "-ar", str(sr), "-"], capture_output=True)
+    r = subprocess.run([ffmpeg(), "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(sr), "-"], capture_output=True)
     if r.returncode or not r.stdout:
         raise MusicError(f"讀不出這個音檔：{path.name}（{r.stderr.decode('utf-8', 'ignore')[-160:].strip()}）")
-    return np.frombuffer(r.stdout, "<f4").reshape(-1, ch).T.astype(np.float64)
+    x = np.frombuffer(r.stdout, "<f4").reshape(-1, 2).T.astype(np.float64)
+    return x.mean(0, keepdims=True) if mono else x                                           # 自己平均：ffmpeg 併成單聲道會大 1.4 倍
 
 
 def save_wav(path, x, sr=SR, bits=16):

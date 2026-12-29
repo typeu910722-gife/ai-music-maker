@@ -80,6 +80,16 @@ def pick(rec, out, seconds=24):
     save_wav(out, np.stack([y, y]), sr, 16); return dict(file=str(out), seconds=round(len(y) / sr, 1), noise_db=round(float(snr), 1), good=bool(snr > 25), note=None if snr > 25 else "背景有點吵，換出來可能會沙沙的，建議在安靜的地方重錄")
 
 
+def best_ref(ref, out, sr=44100, want=11.0):
+    """聲音樣本超過 12 秒時只取最飽滿的 11 秒。模型一次只能看 30 秒，樣本越長、留給歌的空間越少，要切更多段（實測短樣本快將近一倍，咬字和相似度差不多）"""
+    x = load(ref, sr, mono=True)[0].astype(np.float32); x *= .12 / (np.abs(x).max() + 1e-9)       # 輸出音量跟著樣本走，樣本太大聲，換出來會破音
+    if len(x) <= 12.5 * sr:
+        save_wav(out, np.stack([x, x]), sr, 24); return out
+    h = int(.05 * sr); n = len(x) // h; e = np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(1) + 1e-12); on = (e > np.percentile(e, 90) * .12).astype(float); w = int(want / .05); c = np.convolve(on, np.ones(w), "valid")
+    c = c / w - 3 * np.minimum(e[:len(c)], np.percentile(e, 90)) / np.percentile(e, 90) * .05; a = int(np.argmax(c)) * h; y = x[a:a + int(want * sr)].copy(); f = int(.02 * sr); y[:f] *= np.linspace(0, 1, f); y[-f:] *= np.linspace(1, 0, f)
+    save_wav(out, np.stack([y, y]), sr, 24); return out
+
+
 def split(x, sr, longest=16.0):
     """在停頓的地方切開；沒有聲音的地方不處理，省時間"""
     h = int(.02 * sr); n = len(x) // h; e = np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(1) + 1e-12); on = e > np.percentile(e, 95) * .015; on = np.convolve(on, np.ones(15), "same") > 0
@@ -102,7 +112,7 @@ def convert(src, ref, out, steps=30, semi=0, cfg=.7):
     except ImportError:                                                                     # 這個 Python 沒有套件：換成專用環境再跑一次
         if not env().is_file() or Path(sys.executable).absolute() == env().absolute():
             raise MusicError("換聲工具的環境不完整，再執行一次 vc.py setup。")
-        r = subprocess.run([str(env()), __file__, "convert", str(src), str(ref), "-o", str(out), "--steps", str(steps), "--semi", str(semi)])
+        r = subprocess.run([str(env()), __file__, "convert", str(src), str(ref), "-o", str(out), "--steps", str(steps), f"--semi={semi}", "--cfg", str(cfg)])
         if r.returncode:
             raise MusicError("換聲沒有成功，看上面最後幾行的原因。")
         return dict(file=str(out))
@@ -128,6 +138,7 @@ def convert(src, ref, out, steps=30, semi=0, cfg=.7):
     lm, box = inference.load_models, {}                                                      # 模型只載入一次
     inference.load_models = lambda q: box.setdefault("m", None) or box.update(m=lm(q)) or box["m"]
     a = argparse.Namespace(source=src, target=ref, output=str(ROOT / "local/out"), diffusion_steps=steps, length_adjust=1.0, inference_cfg_rate=cfg, f0_condition=True, auto_f0_adjust=False, semi_tone_shift=semi, checkpoint=None, config=None, fp16=torch.cuda.is_available())
+    a.target = ref = best_ref(ref, str(Path(out + ".ref.wav")))
     t = time.time(); sr = 44100; x = load(src, sr, mono=True)[0].astype(np.float32); S = split(x, sr); pd = Path(out + ".parts"); key = f"{steps}_{semi}_{cfg}_{len(x)}_{len(S)}_{os.path.getsize(ref)}"
     if not (pd / "key.txt").exists() or (pd / "key.txt").read_text() != key:
         shutil.rmtree(pd, ignore_errors=True); pd.mkdir(parents=True); (pd / "key.txt").write_text(key)
@@ -141,18 +152,20 @@ def convert(src, ref, out, steps=30, semi=0, cfg=.7):
                 w = librosa.resample(w, orig_sr=got["sr"], target_sr=sr)
             np.save(pd / "tmp.npy", w.astype(np.float32)); os.replace(pd / "tmp.npy", f)
         w = np.load(f)[:q - p]; n = int(.012 * sr); w[:n] *= np.linspace(0, 1, n); w[-n:] *= np.linspace(1, 0, n); y[p:p + len(w)] += w
+        if (np.abs(w) > .99).mean() > .001:
+            print(f"注意：第 {i + 1} 段有破音", flush=True)
         print(f"換聲 {i + 1}/{len(S)}，{time.time() - t:.0f} 秒", flush=True)
-    os.chdir(here); save_wav(out, np.stack([y, y]), sr, 24); shutil.rmtree(pd, ignore_errors=True)
+    os.chdir(here); save_wav(out, np.stack([y, y]), sr, 24); shutil.rmtree(pd, ignore_errors=True); Path(out + ".ref.wav").unlink(missing_ok=True)
     return dict(file=out, seconds=round(time.time() - t))
 
 
 def main():
     utf8()
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("cmd", choices=["setup", "ref", "convert"]); a.add_argument("src", nargs="?"); a.add_argument("ref", nargs="?"); a.add_argument("-o", "--out", default="out.wav"); a.add_argument("--steps", type=int, default=30); a.add_argument("--semi", type=int, default=0)
+    a.add_argument("cmd", choices=["setup", "ref", "convert"]); a.add_argument("src", nargs="?"); a.add_argument("ref", nargs="?"); a.add_argument("-o", "--out", default="out.wav"); a.add_argument("--steps", type=int, default=30); a.add_argument("--cfg", type=float, default=.7, help="越高咬字越清楚，太高會不自然"); a.add_argument("--semi", type=int, default=0)
     o = a.parse_args()
     try:
-        r = setup() if o.cmd == "setup" else pick(o.src, o.out) if o.cmd == "ref" else convert(o.src, o.ref, o.out, o.steps, o.semi)
+        r = setup() if o.cmd == "setup" else pick(o.src, o.out) if o.cmd == "ref" else convert(o.src, o.ref, o.out, o.steps, o.semi, o.cfg)
         print(json.dumps(r, ensure_ascii=False, indent=1))
     except MusicError as e:
         sys.exit(f"錯誤：{e}")
