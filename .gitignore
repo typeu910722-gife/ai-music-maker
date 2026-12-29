@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+.DS_Store
+# 個人的角色、錄音和成品不要上傳
+characters/
+*.vrm
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.pth
+*.index
+*.safetensors
+*.gguf
+clips/
+plates/
+stills/
+frames3d/
+cels/

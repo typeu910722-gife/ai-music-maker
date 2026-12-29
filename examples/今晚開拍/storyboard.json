@@ -1,0 +1,257 @@
+{
+ "title": "今晚開拍",
+ "synopsis": "第一次站在街燈下唱歌的人，沒有人在看也想把歌唱完。",
+ "duration": 24,
+ "audio": "song.wav",
+ "lyrics": "lyrics.json",
+ "beat": {
+  "bpm": 100,
+  "offset": 0
+ },
+ "cast": {
+  "singer": {
+   "name": "小晴",
+   "note": "主角。棕色短髮、黃色外套，戴圓框眼鏡",
+   "body": "f",
+   "skin": "#f6dcc8",
+   "hair": "#6b4329",
+   "hair_light": "#d8a060",
+   "hairstyle": "short",
+   "glasses": "#2a3550",
+   "eyes": "#3a5a4a",
+   "lashes": true,
+   "adult": {
+    "top": "#f2b632",
+    "open": "#fbf6ea",
+    "bottom": "#33507a",
+    "legs": "#33507a",
+    "shoes": "#f4f1ea",
+    "top_len": 0.1,
+    "umbrella": "#f2b632"
+   },
+   "anime": {
+    "adult": "brown hair, short bob, round eyewear, green eyes, yellow jacket, white shirt, blue jeans"
+   }
+  }
+ },
+ "shots": [
+  {
+   "id": "1",
+   "start": 0,
+   "scene": "windows",
+   "note": "夜晚的街，窗戶一格格亮著",
+   "cam": [
+    {},
+    {
+     "zoom": 1.25
+    }
+   ],
+   "actors": [],
+   "anime": "night city street, lit windows, neon signs, wet road, no humans, scenery",
+   "anime_cast": [],
+   "in": [
+    "black",
+    1.2
+   ],
+   "text": [
+    {
+     "s": "今晚開拍",
+     "y": 480,
+     "size": 150,
+     "at": [
+      0.2,
+      0.95
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2",
+   "start": "L1-.3",
+   "scene": "city",
+   "note": "主角站在街燈下",
+   "cam": [
+    {
+     "on": "singer",
+     "zoom": 1.6,
+     "dy": 40
+    },
+    {
+     "on": "singer",
+     "zoom": 2.1,
+     "dy": 40
+    }
+   ],
+   "actors": [
+    {
+     "who": "singer",
+     "age": "adult",
+     "x": 960,
+     "y": 1000,
+     "h": 800,
+     "pose": "stand",
+     "face": [
+      "neutral",
+      "sing"
+     ],
+     "at": [
+      0.2,
+      0.4
+     ]
+    }
+   ],
+   "anime": "standing under street lamp, night city, upper body, looking at viewer, singing",
+   "anime_cast": [
+    [
+     "singer",
+     "adult"
+    ]
+   ],
+   "fx": [
+    "bloom"
+   ]
+  },
+  {
+   "id": "3",
+   "start": "L2-.2",
+   "scene": "bedroom",
+   "note": "房間裡練習，心跳很快",
+   "cam": [
+    {
+     "on": "singer",
+     "zoom": 2.6,
+     "dy": 40
+    },
+    {
+     "on": "singer",
+     "zoom": 3.0,
+     "dy": 40
+    }
+   ],
+   "actors": [
+    {
+     "who": "singer",
+     "age": "adult",
+     "x": 960,
+     "y": 1000,
+     "h": 800,
+     "pose": "shy",
+     "face": [
+      "shy",
+      "smile"
+     ],
+     "at": [
+      0.3,
+      0.7
+     ]
+    }
+   ],
+   "anime": "hand on own chest, bedroom, night, desk lamp, blush, close-up",
+   "anime_cast": [
+    [
+     "singer",
+     "adult"
+    ]
+   ],
+   "fx": [
+    "dust",
+    "bloom"
+   ],
+   "opt": {
+    "lamp": true,
+    "photos": 0
+   }
+  },
+  {
+   "id": "4",
+   "start": "L3-.2",
+   "scene": "road",
+   "note": "一個人走在傍晚的路上",
+   "cam": [
+    {
+     "zoom": 1.05
+    },
+    {
+     "zoom": 1.25
+    }
+   ],
+   "actors": [
+    {
+     "who": "singer",
+     "age": "adult",
+     "x": [
+      620,
+      1260
+     ],
+     "y": 960,
+     "h": 620,
+     "pose": "stand",
+     "face": "smile",
+     "turn": 0.8,
+     "walk": 1.2
+    }
+   ],
+   "anime": "walking, sunset road, from side, wind, wide shot",
+   "anime_cast": [
+    [
+     "singer",
+     "adult"
+    ]
+   ],
+   "fx": [
+    "petals"
+   ]
+  },
+  {
+   "id": "5",
+   "start": "L4-.2",
+   "scene": "city",
+   "note": "張開手，把歌唱完",
+   "cam": [
+    {
+     "on": "singer",
+     "zoom": 2.2,
+     "dy": 30
+    },
+    {
+     "on": "singer",
+     "zoom": 1.4,
+     "dy": 30
+    }
+   ],
+   "actors": [
+    {
+     "who": "singer",
+     "age": "adult",
+     "x": 960,
+     "y": 1000,
+     "h": 800,
+     "pose": [
+      "stand",
+      "reach"
+     ],
+     "face": "sing",
+     "at": [
+      0.1,
+      0.4
+     ]
+    }
+   ],
+   "anime": "outstretched arms, singing, smile, night city, neon lights, bokeh, upper body",
+   "anime_cast": [
+    [
+     "singer",
+     "adult"
+    ]
+   ],
+   "fx": [
+    "bloom",
+    "hearts"
+   ],
+   "out": [
+    "fade",
+    1.5
+   ]
+  }
+ ]
+}

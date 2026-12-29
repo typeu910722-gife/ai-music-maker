@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>錄下你的聲音</title>
+<style>
+:root{--bg:#f3f1ec;--ink:#22201d;--mut:#6f6a62;--card:#fffefb;--line:#ded8cc;--rec:#c8322b;--ok:#2d7a55;--warn:#a5620b}
+@media (prefers-color-scheme:dark){:root{--bg:#191816;--ink:#f0ece4;--mut:#a59e92;--card:#232120;--line:#3a3733;--rec:#ef5a50;--ok:#6cc299;--warn:#e5a54b}}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 18px 60px}h1{font-size:28px;margin:0 0 4px}p{margin:6px 0}.mut{color:var(--mut)}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:14px 0 6px}.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin-top:20px}
+.say{font-size:24px;line-height:1.8;margin:14px 0 20px;min-height:130px;white-space:pre-line}
+canvas{width:100%;height:84px;display:block;border-radius:8px;background:var(--bg)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+button{font:inherit;padding:11px 20px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}button:disabled{opacity:.45;cursor:default}
+.go{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:700;min-width:150px}.good{color:var(--ok);font-weight:700}.bad{color:var(--warn);font-weight:700}
+.list{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}.list button{padding:6px 12px;font-size:15px}.list .done{border-color:var(--ok);color:var(--ok)}.list .redo{border-color:var(--warn);color:var(--warn)}.list .on{background:var(--ink);color:var(--bg)}
+select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}label{display:inline-flex;gap:8px;align-items:center}
+</style></head><body><main>
+<h1>錄下你的聲音</h1>
+<p class="mut">錄音只存在這台電腦，不會上傳。請在安靜的房間、戴耳機、離麥克風約一個拳頭，用平常的音量。</p>
+<div class="bar"><i id="pg"></i></div><p id="sum"></p>
+<section class="card">
+ <div class="mut" id="kind"></div><div class="say" id="say"></div>
+ <canvas id="wave" width="1600" height="168"></canvas>
+ <div class="row"><button class="go" id="rec">開始錄音</button><button id="play" disabled>聽剛剛錄的</button><button id="tone" hidden>聽示範音</button>
+  <label id="vt" hidden>音域 <select id="base"><option value="110">低音（多數男生）</option><option value="164.8">中音</option><option value="220">高音（多數女生）</option></select></label><button id="next">下一題</button></div>
+ <p id="msg" role="status" aria-live="polite"></p>
+</section>
+<div class="list" id="list"></div>
+<div class="row"><button id="fin">完成</button><span class="mut">至少要錄同意聲明和 5 分鐘，10 分鐘以上效果明顯更好。每一題都可以重錄。</span></div>
+</main>
+<script>
+const B=__BOOT__,$=i=>document.getElementById(i);
+const R=(id,t)=>({id,k:"朗讀",t}),S=(id,t,n)=>({id,k:"唱歌",t,n});
+const Q=[{id:"consent",k:"本人同意（必錄）",t:B.consent},{id:"noise",k:"環境音",t:"按下錄音後，安靜五秒，不要出聲。"},
+R("r1","清晨的市場剛開門，老闆把青菜一把一把排好。空氣裡有蔥的味道，也有剛出爐的麵包香。\n隔壁的阿姨笑著問我：今天想吃什麼？我想了很久，最後買了兩顆番茄和一把空心菜。"),
+R("r2","火車慢慢開進山洞，窗戶變成一面黑色的鏡子。我看見自己的臉，也看見後面陌生人的臉。\n出了山洞，海突然出現在左邊，藍得讓人說不出話。"),
+R("r3","你知道嗎？我一直以為長大是一瞬間的事。\n後來才發現，是一次又一次，自己收拾房間、自己煮飯、自己安靜地哭完，再自己去洗臉。"),
+R("r4","請用開心的語氣唸：太好了！我們真的做到了！\n從早上六點忙到半夜，跑了十七個地方，打了三十幾通電話，總算趕上最後一班車！"),
+R("r5","請用小聲、靠近耳朵的語氣唸：噓，先不要說話。你聽，雨停了。\n屋簷還在滴水，一滴，兩滴，三滴。貓從紙箱裡探出頭，看了我們一眼，又縮回去睡覺。"),
+R("r6","The night bus is almost empty. A girl in a yellow raincoat hums a quiet tune.\nWe pass seven bridges, three closed shops, and one bright window where someone is still awake."),
+S("s1","跟著示範音，用「啊」每個音唱長一點，由低到高，換氣沒關係。",[0,2,4,5,7,9,11,12]),
+S("s2","跟著示範音，用「嗚」由高到低，慢慢唱下來。",[12,11,9,7,5,4,2,0]),
+S("s3","用「一」唱長音，每個音從小聲唱到大聲，再收回小聲。",[0,4,7,12,7,4,0]),
+S("s4","挑戰高音，用「啊」往上唱到你舒服的最高音就好，不要硬撐。",[7,9,11,12,14,16,17,19]),
+S("s5","用「喔」由低往高滑上去，再滑下來，像警報聲一樣，來回八次。",[0,12,0]),
+S("s6","用「啦」唱〈小星星〉，唱兩遍。第一遍輕輕唱，第二遍大聲唱。",[0,0,7,7,9,9,7,5,5,4,4,2,2,0]),
+S("s7","清唱一段你最熟的慢歌，30 到 60 秒。沒有伴奏也沒關係，照你平常的感覺唱。"),
+S("s8","清唱一段你最熟的快歌，30 到 60 秒。"),
+S("s9","清唱一首歌的副歌，用最有感情、最大聲的方式唱，30 到 60 秒。"),
+S("s10","用氣音、很輕的聲音唱一段歌，30 到 60 秒。"),
+S("s11","再唱一首不一樣的歌，60 秒左右。"),
+S("s12","最後一首，隨便你唱，60 秒以上。")];
+let i=0,ctx,node,src,chunks=[],on=false,last=null,st={},peak=[];
+B.summary.redo.forEach(x=>st[x.id]="redo");if(B.summary.consent)st.consent="done";
+function show(s){$("sum").textContent=`有效錄音 ${s.minutes} 分鐘（唱歌 ${s.singing_minutes} 分鐘）。`+(s.ready?"已經可以訓練，錄越多越像你。":(s.better_with[0]||""));$("pg").style.width=Math.min(100,s.minutes/10*100)+"%"}
+function draw(){const q=Q[i];$("kind").textContent=`${i+1} / ${Q.length}　${q.k}`;$("say").textContent=q.t;$("tone").hidden=$("vt").hidden=!q.n;$("msg").textContent="";last=null;$("play").disabled=true;
+ $("list").replaceChildren(...Q.map((x,j)=>{const b=document.createElement("button");b.textContent=x.id=="consent"?"同意聲明":x.id=="noise"?"環境音":(x.k+" "+x.id.slice(1));b.className=(st[x.id]||"")+(j==i?" on":"");b.onclick=()=>{if(!on){i=j;draw()}};return b}));wave()}
+function wave(){const c=$("wave"),g=c.getContext("2d"),s=getComputedStyle(document.documentElement);g.clearRect(0,0,c.width,c.height);const n=400,w=c.width/n;peak.slice(-n).forEach((p,k)=>{g.fillStyle=s.getPropertyValue(p>.98?"--rec":"--ok");const h=Math.max(2,Math.min(1,p)*c.height*.95);g.fillRect(k*w,(c.height-h)/2,w*.7,h)})}
+async function init(){if(ctx)return;ctx=new AudioContext();const m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});src=ctx.createMediaStreamSource(m);
+ const code=`registerProcessor("tap",class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})`;
+ await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:"text/javascript"})));node=new AudioWorkletNode(ctx,"tap",{numberOfOutputs:0});src.connect(node);let acc=0,c=0;
+ node.port.onmessage=e=>{if(!on)return;chunks.push(e.data);for(const v of e.data)acc=Math.max(acc,Math.abs(v));if(++c%8==0){peak.push(acc);acc=0;wave()}}}
+$("rec").onclick=async()=>{try{await init();await ctx.resume()}catch(e){$("msg").innerHTML='<span class="bad">沒有麥克風權限，請在瀏覽器網址列允許使用麥克風後再試。</span>';return}
+ if(!on){chunks=[];peak=[];on=true;$("rec").textContent="停止並儲存";$("msg").textContent="錄音中…";if(Q[i].id=="noise")setTimeout(()=>on&&$("rec").click(),5200);return}
+ on=false;$("rec").textContent="重新錄這題";const n=chunks.reduce((a,c)=>a+c.length,0),d=new Float32Array(n);let o=0;for(const c of chunks){d.set(c,o);o+=c.length}last=d;$("play").disabled=false;$("msg").textContent="檢查中…";const q=Q[i];
+ try{const r=await fetch(`save/${q.id}?sr=${ctx.sampleRate}`,{method:"POST",body:d.buffer});const j=await r.json();if(!r.ok)throw 0;st[q.id]=j.result.ok?"done":"redo";const keep=last;draw();last=keep;$("play").disabled=false;const m=document.createElement("span");m.className=j.result.ok?"good":"bad";m.textContent=j.result.ok?"很好，已儲存。可以下一題。":"建議重錄："+j.result.issues.join("；");$("msg").replaceChildren(m);show(j.summary)}catch(e){$("msg").innerHTML='<span class="bad">存檔失敗，請確認錄音程式還開著，再錄一次。</span>'}};
+$("play").onclick=()=>{if(!last)return;const b=ctx.createBuffer(1,last.length,ctx.sampleRate);b.copyToChannel(last,0);const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start()};
+$("tone").onclick=async()=>{const c=ctx||new AudioContext(),t0=c.currentTime+.1,f=+$("base").value;await c.resume();Q[i].n.forEach((n,k)=>{const o=c.createOscillator(),g=c.createGain(),t=t0+k*1.1;o.type="triangle";o.frequency.value=f*2**(n/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2,t+.03);g.gain.linearRampToValueAtTime(0,t+1);o.connect(g).connect(c.destination);o.start(t);o.stop(t+1.05)})};
+$("next").onclick=()=>{if(!on&&i<Q.length-1){i++;peak=[];$("rec").textContent="開始錄音";draw()}};
+$("fin").onclick=async()=>{if(on)return;const r=await fetch(`finish/x?sr=48000`,{method:"POST"});const s=await r.json();document.querySelector("main").innerHTML=`<h1>${s.ready?"錄好了":"先存起來了"}</h1><p>${s.ready?"可以關掉這一頁，回去跟 AI 說「開始訓練」。":"還差一點："+s.better_with.join("；")+"。之後可以再打開繼續錄。"}</p>`};
+draw();show(B.summary);
+</script></body></html>

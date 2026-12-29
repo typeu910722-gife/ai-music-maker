@@ -1,0 +1,301 @@
+{
+ "title": "今晚開拍",
+ "audio": "song.wav",
+ "duration": 24,
+ "bpm": 100,
+ "lyrics": "lyrics.json",
+ "actor": "範例歌手",
+ "shots": [
+  {
+   "id": "1",
+   "start": 0,
+   "note": "空的片場，燈一盞盞亮起",
+   "cam": [
+    {
+     "pos": [
+      -2.4,
+      -7.4,
+      3.0
+     ],
+     "look": [
+      0.4,
+      1,
+      1.8
+     ],
+     "lens": 24,
+     "fstop": 8,
+     "focus": "look"
+    },
+    {
+     "pos": [
+      -2.0,
+      -6.6,
+      2.4
+     ],
+     "look": [
+      0.3,
+      1,
+      1.7
+     ],
+     "lens": 24,
+     "fstop": 8,
+     "focus": "look"
+    }
+   ],
+   "plates": [
+    0,
+    0.5,
+    1
+   ],
+   "actor": {
+    "pose": "relaxed"
+   },
+   "lights": {
+    "key": [
+     [
+      0,
+      0
+     ],
+     [
+      0.35,
+      0
+     ],
+     [
+      0.45,
+      1
+     ]
+    ],
+    "back": 1,
+    "fill": 1,
+    "seat": 0.5
+   }
+  },
+  {
+   "id": "2",
+   "start": "L1-.3",
+   "note": "抬頭看燈，開始唱",
+   "cam": [
+    {
+     "orbit": [
+      -32,
+      4,
+      2.0
+     ],
+     "lens": 55,
+     "look": "head",
+     "off": [
+      0,
+      -0.03,
+      -0.1
+     ]
+    },
+    {
+     "orbit": [
+      -16,
+      2,
+      1.7
+     ],
+     "lens": 55,
+     "look": "head",
+     "off": [
+      0,
+      -0.03,
+      -0.1
+     ]
+    }
+   ],
+   "actor": {
+    "pose": [
+     [
+      0,
+      "look_up"
+     ],
+     [
+      0.6,
+      "relaxed"
+     ]
+    ],
+    "face": [
+     [
+      0,
+      "half"
+     ],
+     [
+      0.6,
+      "neutral"
+     ]
+    ],
+    "sing": true
+   },
+   "lights": {
+    "key": 1,
+    "back": 1,
+    "fill": 1,
+    "seat": 1
+   }
+  },
+  {
+   "id": "3",
+   "start": "L2-.2",
+   "note": "俯拍，一個人站在光圈裡",
+   "cam": [
+    {
+     "pos": [
+      0,
+      -4.4,
+      5.2
+     ],
+     "look": [
+      0,
+      0.2,
+      0.4
+     ],
+     "lens": 32,
+     "focus": "head",
+     "fstop": 4
+    },
+    {
+     "pos": [
+      0,
+      -2.4,
+      4.6
+     ],
+     "look": [
+      0,
+      0.1,
+      0.5
+     ],
+     "lens": 32,
+     "focus": "head",
+     "fstop": 4
+    }
+   ],
+   "plates": [
+    0,
+    0.5,
+    1
+   ],
+   "actor": {
+    "pose": [
+     [
+      0,
+      "look_down"
+     ],
+     [
+      1,
+      "relaxed"
+     ]
+    ],
+    "sing": true
+   },
+   "lights": {
+    "key": 1,
+    "back": 1,
+    "fill": 1,
+    "seat": 1
+   }
+  },
+  {
+   "id": "4",
+   "start": "L3-.2",
+   "note": "場記板，後面是還在唱的主角",
+   "cam": [
+    {
+     "pos": [
+      1.9,
+      -3.6,
+      0.22
+     ],
+     "look": [
+      1.75,
+      -2.65,
+      0.3
+     ],
+     "lens": 40,
+     "focus": [
+      1.75,
+      -2.8,
+      0.3
+     ],
+     "fstop": 2.4
+    },
+    {
+     "pos": [
+      1.5,
+      -3.7,
+      0.25
+     ],
+     "look": [
+      1.3,
+      -2.0,
+      0.62
+     ],
+     "lens": 35,
+     "focus": [
+      1.75,
+      -2.8,
+      0.3
+     ],
+     "fstop": 2.4
+    }
+   ],
+   "plates": [
+    0,
+    0.25,
+    0.5,
+    0.75,
+    1
+   ],
+   "actor": {
+    "pose": "reach",
+    "sing": true
+   },
+   "lights": {
+    "key": 1,
+    "back": 1,
+    "fill": 1,
+    "seat": 1
+   }
+  },
+  {
+   "id": "5",
+   "start": "L4-.2",
+   "note": "張開雙手，把副歌唱完",
+   "move": {
+    "name": "arc",
+    "size": "medium",
+    "amount": 0.6
+   },
+   "actor": {
+    "pose": [
+     [
+      0,
+      "relaxed"
+     ],
+     [
+      0.35,
+      "open"
+     ]
+    ],
+    "face": [
+     [
+      0,
+      "act"
+     ],
+     [
+      0.6,
+      "smile"
+     ]
+    ],
+    "sing": true,
+    "groove": 0.6
+   },
+   "lights": {
+    "key": 1,
+    "back": 1,
+    "fill": 1,
+    "seat": 1
+   }
+  }
+ ]
+}

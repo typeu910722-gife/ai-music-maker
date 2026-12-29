@@ -1,0 +1,111 @@
+{
+ "title": "今晚開拍",
+ "audio": "song.wav",
+ "duration": 24,
+ "fps": 24,
+ "lyrics": "lyrics.json",
+ "cast": {},
+ "shots": [
+  {
+   "id": "1",
+   "start": 0,
+   "scene": "black",
+   "actors": [],
+   "cam": [
+    {}
+   ],
+   "clip_cam": [
+    {}
+   ],
+   "clip_fps": 24,
+   "fx": [
+    "grain"
+   ],
+   "in": [
+    "black",
+    1.2
+   ],
+   "text": [
+    {
+     "s": "今晚開拍",
+     "y": 500,
+     "size": 110,
+     "at": [
+      0.2,
+      0.95
+     ],
+     "font": "serif",
+     "space": 1.25
+    }
+   ]
+  },
+  {
+   "id": "2",
+   "start": "L1-.3",
+   "scene": "black",
+   "actors": [],
+   "cam": [
+    {}
+   ],
+   "clip_cam": [
+    {}
+   ],
+   "clip_fps": 24,
+   "fx": [
+    "grain"
+   ]
+  },
+  {
+   "id": "3",
+   "start": "L2-.2",
+   "scene": "black",
+   "actors": [],
+   "cam": [
+    {}
+   ],
+   "clip_cam": [
+    {}
+   ],
+   "clip_fps": 24,
+   "fx": [
+    "grain"
+   ]
+  },
+  {
+   "id": "4",
+   "start": "L3-.2",
+   "scene": "black",
+   "actors": [],
+   "cam": [
+    {}
+   ],
+   "clip_cam": [
+    {}
+   ],
+   "clip_fps": 24,
+   "fx": [
+    "grain"
+   ]
+  },
+  {
+   "id": "5",
+   "start": "L4-.2",
+   "scene": "black",
+   "actors": [],
+   "cam": [
+    {}
+   ],
+   "clip_cam": [
+    {}
+   ],
+   "clip_fps": 24,
+   "fx": [
+    "grain"
+   ],
+   "out": [
+    "fade",
+    1.5
+   ]
+  }
+ ]
+}

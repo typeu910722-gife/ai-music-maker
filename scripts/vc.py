@@ -1,0 +1,162 @@
+"""免訓練換聲：用一小段清唱（20 秒以上）把導唱的人聲換成本人的聲音。使用 Seed-VC（GPL-3.0，另外下載，不包在 skill 裡）。
+  python vc.py setup                                      下載程式、模型和獨立的 Python 環境（約 2.5 GB，有 NVIDIA 顯示卡再多約 3 GB）
+  python vc.py ref 錄音.m4a -o 聲音樣本.wav                從錄音裡挑最乾淨、音域最完整的 24 秒
+  python vc.py convert 導唱人聲.wav 聲音樣本.wav -o 換聲.wav [--steps 30] [--semi 0]
+只能用使用者本人的聲音，而且要有本人的同意。沒有顯示卡也能跑，3 分鐘的歌大約要十幾分鐘到半小時。
+套件裝在自己的環境裡，不會動到使用者原本的 Python；要指定別的 Python 就設環境變數 SEEDVC_PYTHON。"""
+import argparse, io, json, os, shutil, subprocess, sys, tarfile, time, urllib.request
+from pathlib import Path
+import numpy as np
+from common import HOME, MusicError, load, save_wav, utf8
+
+ROOT = Path(os.environ.get("SEEDVC_DIR") or HOME / "engines" / "seed-vc")
+HF = "https://huggingface.co/%s/resolve/main/%s"
+FILES = {"local/bigvgan/config.json": ("nvidia/bigvgan_v2_44khz_128band_512x", "config.json"), "local/bigvgan/bigvgan_generator.pt": ("nvidia/bigvgan_v2_44khz_128band_512x", "bigvgan_generator.pt"), "local/whisper/config.json": ("openai/whisper-small", "config.json"), "local/whisper/preprocessor_config.json": ("openai/whisper-small", "preprocessor_config.json"),
+         "local/whisper/model.safetensors": ("openai/whisper-small", "model.safetensors"), "local/dit.pth": ("Plachta/Seed-VC", "DiT_seed_v2_uvit_whisper_base_f0_44k_bigvgan_pruned_ft_ema_v2.pth"), "local/dit.yml": ("Plachta/Seed-VC", "config_dit_mel_seed_uvit_whisper_base_f0_44k.yml"), "local/rmvpe.pt": ("lj1995/VoiceConversionWebUI", "rmvpe.pt"), "local/campplus.bin": ("funasr/campplus", "campplus_cn_common.bin")}
+
+
+def env():
+    d = ROOT.parent / "seed-vc-env"
+    return Path(os.environ.get("SEEDVC_PYTHON") or d / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+
+
+def make_env():
+    py = env()
+    if py.is_file() and subprocess.run([str(py), "-c", "import torch, librosa, munch, transformers, soundfile"], capture_output=True).returncode == 0:
+        return
+    d = py.parents[1]; gpu = shutil.which("nvidia-smi"); ix = "https://download.pytorch.org/whl/" + ("cu128" if gpu else "cpu")
+    uv = shutil.which("uv"); pip = [uv, "pip", "install", "--python", str(py)] if uv else [str(py), "-m", "pip", "install"]
+    torch = ["torch", "torchaudio"] + ([] if sys.platform == "darwin" else ["--index-url", ix])
+    for c in ([uv, "venv", "--allow-existing", "--python", "3.11", str(d)] if uv else [sys.executable, "-m", "venv", str(d)], [*pip, *torch],
+              [*pip, "librosa", "munch", "einops", "transformers==4.46.3", "soundfile", "pyyaml", "huggingface_hub", "hydra-core", "descript-audio-codec", "imageio-ffmpeg"]):
+        if subprocess.run(c).returncode:
+            raise MusicError("換聲工具的套件沒有裝成功，看上面最後幾行的原因。")
+
+
+def setup():
+    make_env()
+    ROOT.mkdir(parents=True, exist_ok=True)
+    if not (ROOT / "inference.py").exists():
+        b = urllib.request.urlopen("https://codeload.github.com/Plachtaa/seed-vc/tar.gz/refs/heads/main", timeout=120).read()
+        with tarfile.open(fileobj=io.BytesIO(b)) as t:
+            for m in t.getmembers():
+                m.name = "/".join(m.name.split("/")[1:])
+                if m.name:
+                    t.extract(m, ROOT, filter="data")
+    for k, (r, f) in FILES.items():
+        p = ROOT / k
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True); q = p.with_suffix(".part")
+            with urllib.request.urlopen(HF % (r, f), timeout=120) as u, open(q, "wb") as o:
+                while (x := u.read(1 << 22)):
+                    o.write(x)
+            os.replace(q, p); print("下載完成", f, flush=True)
+    return dict(folder=str(ROOT), ready=True)
+
+
+def pick(rec, out, seconds=24):
+    """去掉停頓，挑出音高涵蓋最廣、雜訊最少的連續段落"""
+    sr = 44100; x = load(rec, sr, mono=True)[0].astype(np.float32); h = int(.02 * sr); n = len(x) // h
+    e = np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(1) + 1e-12); fl = np.percentile(e, 8); on = e > max(fl * 3, np.percentile(e, 95) * .06)
+    k = np.convolve(on, np.ones(13), "same") > 0                                             # 前後各留一點，不切到子音和尾音
+    ix = np.nonzero(k)[0]
+    if len(ix) * h < 8 * sr:
+        raise MusicError("能用的歌聲不到 8 秒，請使用者再錄一段清唱。")
+    snr = 20 * np.log10(np.percentile(e, 90) / fl)
+    y = np.concatenate([x[i * h:(i + 1) * h] for i in ix]); L = int(seconds * sr)
+    if len(y) > L:
+        try:
+            import librosa
+        except ImportError:                                                                 # 沒有 librosa 就跳過開頭說話的部分，直接取中間
+            a = min(int(8 * sr), len(y) - L); y = y[a:a + L]; L = len(y)
+    if len(y) > L:
+        q = librosa.resample(y, orig_sr=sr, target_sr=16000); f0 = librosa.yin(q, fmin=70, fmax=800, sr=16000, frame_length=1024, hop_length=320); best = None
+        for a in range(0, len(y) - L, sr):
+            g = f0[int(a / sr * 50):int((a + L) / sr * 50)]; s = np.percentile(np.log2(g), 90) - np.percentile(np.log2(g), 10); s += .4 * (a > 5 * sr)   # 開頭常是說話，歌聲優先
+            if best is None or s > best[0]:
+                best = (s, a)
+        y = y[best[1]:best[1] + L]
+    y = y / np.abs(y).max() * .85
+    save_wav(out, np.stack([y, y]), sr, 16); return dict(file=str(out), seconds=round(len(y) / sr, 1), noise_db=round(float(snr), 1), good=bool(snr > 25), note=None if snr > 25 else "背景有點吵，換出來可能會沙沙的，建議在安靜的地方重錄")
+
+
+def split(x, sr, longest=16.0):
+    """在停頓的地方切開；沒有聲音的地方不處理，省時間"""
+    h = int(.02 * sr); n = len(x) // h; e = np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(1) + 1e-12); on = e > np.percentile(e, 95) * .015; on = np.convolve(on, np.ones(15), "same") > 0
+    d = np.diff(np.r_[0, on.astype(int), 0]); R = [[a, b] for a, b in zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0])]; S = []
+    for a, b in R:
+        while (b - a) * .02 > longest:                                                      # 太長就在最安靜的地方再切
+            k = a + int(longest * .5 / .02); m = a + int(longest / .02); c = k + int(np.argmin(np.convolve(e[k:m], np.ones(9) / 9, "same"))); S.append([a, c]); a = c
+        if S and a - S[-1][1] < 25 and (b - S[-1][0]) * .02 < longest:
+            S[-1][1] = b
+        elif (b - a) * .02 > .25:
+            S.append([a, b])
+    return [(a * h, min(len(x), b * h)) for a, b in S]
+
+
+def convert(src, ref, out, steps=30, semi=0, cfg=.7):
+    if not (ROOT / "local/dit.pth").exists():
+        raise MusicError("還沒下載換聲工具，先執行 vc.py setup。")
+    try:
+        import torch, munch, librosa                                                        # noqa: F401
+    except ImportError:                                                                     # 這個 Python 沒有套件：換成專用環境再跑一次
+        if not env().is_file() or Path(sys.executable).absolute() == env().absolute():
+            raise MusicError("換聲工具的環境不完整，再執行一次 vc.py setup。")
+        r = subprocess.run([str(env()), __file__, "convert", str(src), str(ref), "-o", str(out), "--steps", str(steps), "--semi", str(semi)])
+        if r.returncode:
+            raise MusicError("換聲沒有成功，看上面最後幾行的原因。")
+        return dict(file=str(out))
+    src, ref, out = (str(Path(p).resolve()) for p in (src, ref, out)); here = os.getcwd()
+    import torch, soundfile as sf
+    sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
+    if not hasattr(torch.jit, "script"):                                                    # 新版 PyTorch 拿掉了這個加速功能，不影響結果
+        torch.jit.script = lambda f=None, *a, **k: f
+    import hf_utils
+    m = {"rmvpe.pt": "local/rmvpe.pt", "campplus_cn_common.bin": "local/campplus.bin"}
+    import yaml
+    y = yaml.safe_load(open("local/dit.yml")); y["model_params"]["vocoder"]["name"] = str(ROOT / "local/bigvgan"); y["model_params"]["speech_tokenizer"]["name"] = str(ROOT / "local/whisper"); yaml.safe_dump(y, open("local/run.yml", "w"))
+    hf_utils.load_custom_model_from_hf = lambda repo_id, model_filename="", config_filename=None: m[model_filename] if config_filename is None else ("local/dit.pth", "local/run.yml")
+    if not torch.cuda.is_available():                                                       # 沒有顯示卡：新的 CPU 用 bf16 會快好幾倍；語音辨識模型改用一般精度
+        import transformers
+        fast = any(k in Path("/proc/cpuinfo").read_text() for k in ("amx_bf16", "avx512_bf16")) if Path("/proc/cpuinfo").exists() else False
+        ac, wp = torch.autocast, transformers.WhisperModel.from_pretrained
+        torch.autocast = lambda device_type="cpu", dtype=None, **k: ac(device_type, dtype=torch.bfloat16, enabled=fast)
+        transformers.WhisperModel.from_pretrained = lambda n, **k: wp(n, **{**k, "torch_dtype": torch.float32})
+    import inference
+    got = {}
+    inference.torchaudio.save = lambda p, w, sr, **k: got.update(w=w.numpy(), sr=sr)
+    lm, box = inference.load_models, {}                                                      # 模型只載入一次
+    inference.load_models = lambda q: box.setdefault("m", None) or box.update(m=lm(q)) or box["m"]
+    a = argparse.Namespace(source=src, target=ref, output=str(ROOT / "local/out"), diffusion_steps=steps, length_adjust=1.0, inference_cfg_rate=cfg, f0_condition=True, auto_f0_adjust=False, semi_tone_shift=semi, checkpoint=None, config=None, fp16=torch.cuda.is_available())
+    t = time.time(); sr = 44100; x = load(src, sr, mono=True)[0].astype(np.float32); S = split(x, sr); pd = Path(out + ".parts"); key = f"{steps}_{semi}_{cfg}_{len(x)}_{len(S)}_{os.path.getsize(ref)}"
+    if not (pd / "key.txt").exists() or (pd / "key.txt").read_text() != key:
+        shutil.rmtree(pd, ignore_errors=True); pd.mkdir(parents=True); (pd / "key.txt").write_text(key)
+    y = np.zeros(len(x), np.float32)
+    for i, (p, q) in enumerate(S):                                                          # 一句一句換、換完就存，中斷了重跑會接著做
+        f = pd / f"{i:03d}.npy"
+        if not f.exists():
+            s = str(pd / "in.wav"); save_wav(s, np.stack([x[p:q]] * 2), sr, 24); a.source = s; got.clear(); inference.main(a); w = got["w"].reshape(-1)
+            if got["sr"] != sr:
+                import librosa
+                w = librosa.resample(w, orig_sr=got["sr"], target_sr=sr)
+            np.save(pd / "tmp.npy", w.astype(np.float32)); os.replace(pd / "tmp.npy", f)
+        w = np.load(f)[:q - p]; n = int(.012 * sr); w[:n] *= np.linspace(0, 1, n); w[-n:] *= np.linspace(1, 0, n); y[p:p + len(w)] += w
+        print(f"換聲 {i + 1}/{len(S)}，{time.time() - t:.0f} 秒", flush=True)
+    os.chdir(here); save_wav(out, np.stack([y, y]), sr, 24); shutil.rmtree(pd, ignore_errors=True)
+    return dict(file=out, seconds=round(time.time() - t))
+
+
+def main():
+    utf8()
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("cmd", choices=["setup", "ref", "convert"]); a.add_argument("src", nargs="?"); a.add_argument("ref", nargs="?"); a.add_argument("-o", "--out", default="out.wav"); a.add_argument("--steps", type=int, default=30); a.add_argument("--semi", type=int, default=0)
+    o = a.parse_args()
+    try:
+        r = setup() if o.cmd == "setup" else pick(o.src, o.out) if o.cmd == "ref" else convert(o.src, o.ref, o.out, o.steps, o.semi)
+        print(json.dumps(r, ensure_ascii=False, indent=1))
+    except MusicError as e:
+        sys.exit(f"錯誤：{e}")
+
+
+if __name__ == "__main__":
+    main()
