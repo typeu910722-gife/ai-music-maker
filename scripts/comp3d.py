@@ -126,6 +126,7 @@ class Paint:
             n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
             P.append(v[vi[li]]); N.append(n[li])
         s.P, s.N = np.ascontiguousarray(np.concatenate(P), np.float32), np.ascontiguousarray(np.concatenate(N), np.float32)
+        s.shaded = False                                                                    # 換姿勢後，陰影要重算
 
     def paint(s, cam, lit, W, H, k=2, mir=0, ink=.0032):
         R, C = np.array(cam.R, np.float32).reshape(3, 3), np.array(cam.pos, np.float32)          # 只畫演員所在的範圍
@@ -139,7 +140,7 @@ class Paint:
             return O, Z
         c = Cam.from_buffer_copy(cam); c.f, c.cx, c.cy, c.W, c.H = cam.f * k, (cam.cx - x0) * k, (cam.cy - y0) * k, (x1 - x0) * k, (y1 - y0) * k
         o, z = np.empty((c.H, c.W, 4), np.float32), np.empty((c.H, c.W), np.float32)
-        s.L.toon(s.nt, F(s.P), F(s.N), F(s.U), I(s.mt), s.M, ctypes.byref(c), ctypes.byref(lit), ctypes.c_float(ink), mir, F(o), F(z), 1 - mir)
+        s.L.toon(s.nt, F(s.P), F(s.N), F(s.U), I(s.mt), s.M, ctypes.byref(c), ctypes.byref(lit), ctypes.c_float(ink), mir, F(o), F(z), 0 if s.shaded else 1); s.shaded = True                                   # 倒影可能比人物先畫，誰先畫誰建陰影
         if k == 2:
             o = cv2.resize(o, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA); z = np.minimum(np.minimum(z[::2, ::2], z[1::2, ::2]), np.minimum(z[::2, 1::2], z[1::2, 1::2]))
         O[y0:y1, x0:x1], Z[y0:y1, x0:x1] = o, z
@@ -152,7 +153,7 @@ class Paint:
 def light_of(S, now, s, cam):
     import street3d
     L = Lit(); hd = now["hd"]; L.head[:] = [hd.x, hd.y, hd.z + .02]; L.sbias, L.expo = .028, 1
-    C = dict(key=("#ffd6ae", .74), back=("#7ac8ff", 1.05), fill=("#ffb4cc", .20), seat=("#fff0d0", .10))
+    C = dict(key=("#ffd6ae", .74), back=("#a9cdf2", .80), fill=("#ffb4cc", .20), seat=("#fff0d0", .10))
     for n, f, c in (("key", "key", "ck"), ("back", "back", "cb"), ("fill", "fill", "cf"), ("seat", "seat", "cs")):
         l = S["lamps"][n]["light"]; p = l.location; getattr(L, f)[:] = list(p)
         look = (hd - p); fall = min(1.25, (3.4 / max(.8, look.length)) ** 1.5); ax = l.matrix_world.to_3x3() @ hd.__class__((0, 0, -1)); an = math.degrees(math.acos(max(-1, min(1, ax.normalized().dot(look.normalized())))))
