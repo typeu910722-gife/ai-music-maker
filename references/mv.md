@@ -20,29 +20,29 @@
 | 程式 | ComfyUI 或內建繪圖程式 | Blender | 不用裝 |
 | 適合 | 臉、情緒、細節多的劇情 | 繞拍、穿過場景、走位多 | 先看節奏、電腦跑不動 |
 
-**先問使用者要 2D 還是 3D**（`engine.py ask`），不要替他決定。選好後 `engine.py choose` 和 `install` 會抓對應的程式，`engine.py draw 分鏡.json` 就用那套來畫。先用程式繪製排好節奏和鏡頭再上正式畫面，最省時間。
+**先問使用者要 2D 還是 3D**（`ai_music.py engine ask`），不要替他決定。選好後 `ai_music.py engine choose` 和 `install` 會抓對應的程式，`ai_music.py engine draw 分鏡.json` 就用那套來畫。先用程式繪製排好節奏和鏡頭再上正式畫面，最省時間。
 
 ### 3D 的步驟
-1. `engine.py draw 分鏡.json --still` 每個鏡頭先出一張 `stills3d/鏡號.png`，打開看構圖。
+1. `ai_music.py engine draw 分鏡.json --still` 每個鏡頭先出一張 `stills3d/鏡號.png`，打開看構圖。
 2. 用分鏡原本的 `scene`、`actors`（姿勢、表情、位置）、`cam` 就會有畫面。只給 3D 用的欄位：
    - `cam3d`：`{"yaw":[-30,40],"pitch":[2,10],"fstop":2.8}`，攝影機繞著主角的水平角度、仰角、背景模糊
    - `opt3d` 場景選項、`scene3d` 換場景、`key_power` 臉部補光、演員的 `y3d` 前後距離（公尺，正的是遠）
-3. 構圖對了再 `engine.py draw 分鏡.json` 算整段，輸出 `clips/`，然後 `mv.py render`。
+3. 構圖對了再 `ai_music.py engine draw 分鏡.json` 算整段，輸出 `clips/`，然後 `ai_music.py mv render`。
 4. 每個鏡頭只有一個姿勢和表情（取 `pose`、`face` 的最後一個），要變化就切成兩個鏡頭。要加場景，在 `stage3d.py` 照 `@stage` 的寫法加。
 
 ### 日系動畫的步驟
-1. `engine.py install 2d --yes` 下載（先告訴使用者大小）。
+1. `ai_music.py engine install 2d --yes` 下載（先告訴使用者大小）。
 2. 每個角色寫 `anime` 特徵，每個鏡頭寫 `anime` 描述，都用英文短詞、逗號分開：
 ```json
 "cast":{"her":{"body":"f","anime":{"child":"black hair, long hair, hime cut, red hair ribbon, mole under eye","adult":"black hair, very long hair, hime cut, blunt bangs, red hair ribbon, mole under eye, dark red eyes, dark red dress, long sleeves"}}}
 "shots":[{"id":"16","anime":"holding red umbrella, rain, night city, neon lights, bokeh, upper body, from side","anime_cast":[["her","adult"]],"face_box":[820,250,330,330],"acting":["blink","talk"],"fx":["rain","bloom"],"cel_cam":[{"zoom":1.05},{"zoom":1.2,"x":1000}]}]
 ```
    角色特徵只寫在 `cast`，程式會自動加進每個鏡頭，臉和造型才會一致。要有 3 個以上明顯特徵。`anime_cast` 寫空陣列就是沒有人的空景。
-3. `engine.py draw 分鏡.json` 畫格。**每張都要打開看**：人數、手指、眼睛、服裝、有沒有多出文字。不對就 `--shots 鏡號 --redo --seed 別的數字`。兩個人同框最容易出錯，盡量用單人鏡頭、背影、剪影或物品特寫帶過。
+3. `ai_music.py engine draw 分鏡.json` 畫格。**每張都要打開看**：人數、手指、眼睛、服裝、有沒有多出文字。不對就 `--shots 鏡號 --redo --seed 別的數字`。兩個人同框最容易出錯，盡量用單人鏡頭、背影、剪影或物品特寫帶過。
 4. 看著畫格把臉的位置寫進 `face_box`（1920x1080 的 [x,y,寬,高]，從額頭到下巴），眼睛寫進 `eyes`（`[[中心x,y,半寬,半高],[…]]`）。只有臉清楚、正面或微側面的鏡頭才寫。有 `eyes` 就由程式畫閉眼，又快又穩；沒寫會交給模型畫，常常閉不起來。
-5. `python scripts/anime.py act 分鏡.json` 補眨眼、張嘴和景深。
+5. `python scripts/ai_music.py anime act 分鏡.json` 補眨眼、張嘴和景深。
 6. **加剪特寫**：把長鏡頭切成兩個，第二個用同一張畫格的局部放大另存成新的 `cels/鏡號.png`（從 4 倍放大的圖裁切才清楚），眼睛、嘴、手、物品都很適合。實測一支 3 分鐘的片從 38 個鏡頭加剪到 53 個，節奏好很多。
-7. `mv.py sheet` 檢查，再 `mv.py render`。
+7. `ai_music.py mv sheet` 檢查，再 `ai_music.py mv render`。
 
 **讓它像動畫，不像貼圖**：人物、背景、光要畫在同一張裡，不要分開畫再疊。每個鏡頭都要有東西在動（頭髮、雨、光、花瓣）。鏡頭要短，副歌 2 秒左右就換。用 `bloom` 柔光、`speed` 集中線、`hearts` 愛心、`petals` 花瓣。`parallax`（景深強度，預設 0.16）太大邊緣會變形。`wind` 是飄髮強度。
 

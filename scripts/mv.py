@@ -472,6 +472,9 @@ def _render_shot(args):
 
 def render(fn, out, fps=24, only=None, workers=None, scale=1.0, crf=18):
     b = load_board(fn)
+    if not only and scale >= .6:                                                            # 整支正式輸出前，歌要先經過使用者同意
+        import project
+        project.gate(fn, Path(b["_dir"]) / b["audio"] if b.get("audio") else None)
     tmp = Path(out).with_name(Path(out).stem + "_shots")
     tmp.mkdir(parents=True, exist_ok=True)
     files = [tmp / f"{i:03d}.mp4" for i in range(len(b["shots"]))]

@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 import numpy as np
 import synth
-from common import MusicError, SR, encode, fresh, load, outdir, safe, save_wav, utf8
+from common import MusicError, SR, encode, fresh, load, outdir, safe, save_wav, utf8, reexec
 
 
 def comp(x, ratio=3.0, over=4.0, attack=.008, release=.12):
@@ -126,7 +126,7 @@ def full(title, style, lyrics, voice=None, **k):
 
 
 def main():
-    utf8()
+    utf8(); reexec("sing", "torch", "diffusers")
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("cmd", choices=["full", "swap", "mix", "master"]); a.add_argument("file", nargs="?")
     a.add_argument("--title", default="demo"); a.add_argument("--artist", default=""); a.add_argument("--style", default=""); a.add_argument("--lyrics"); a.add_argument("--voice"); a.add_argument("--vocals"); a.add_argument("--instrumental"); a.add_argument("--original")

@@ -260,6 +260,10 @@ def prepare(name):
     if s["minutes"] < 5:
         raise MusicError("錄音還不夠：" + "；".join(s["better_with"]))
     src, dst = vdir(name) / "raw", vdir(name) / "dataset"
+    import consent
+    if consent.sha(src / "consent.wav") not in consent.book():                                 # 重錄過同意聲明就要重新確認
+        consent.grant(src / "consent.wav", name, CONSENT.format(name=name))
+    consent.need(src / "consent.wav")
     if dst.exists():
         shutil.rmtree(dst)
     dst.mkdir(parents=True)

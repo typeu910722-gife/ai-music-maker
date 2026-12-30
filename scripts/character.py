@@ -3,7 +3,7 @@
   python character.py sample --yes                     下載一個 CC0 範例角色來試（約 14 MB）
   python character.py new 名字 --model 角色.vrm --look "造型說明"   新增自己的角色
   python character.py show 名字                         模型路徑、造型、聲音設定
-  python character.py voice 名字 清唱.m4a --consent      存下本人的聲音樣本
+  python character.py voice 名字 清唱.m4a --said "我是本人，同意用我的聲音做歌"      存下本人的聲音樣本
 角色和聲音都存在使用者自己的 ~/ai-music/characters/，不在 skill 裡，更新或分享 skill 都不會動到。"""
 import argparse, hashlib, json, shutil, sys, time, urllib.request
 from pathlib import Path
@@ -59,19 +59,18 @@ def sample():
     return new(SAMPLE["name"], f, "skill 附的試用角色", SAMPLE["license"])
 
 
-def voice(n, rec, consent):
-    if not consent:
-        raise MusicError("要確認這是使用者本人的聲音，而且本人同意，再加上 --consent。")
-    get(n); import vc
+def voice(n, rec, said, proof=None):
+    get(n); import consent, vc
+    consent.grant(rec, n, said, proof)                                                       # 錄音裡要聽得到本人說同意
     d = folder(n); r = vc.pick(rec, d / "voice.wav")
-    shutil.copy(rec, d / ("original" + Path(rec).suffix)); (d / "consent.json").write_text(json.dumps(dict(when=time.strftime("%Y-%m-%d %H:%M"), statement="使用者確認為本人聲音並同意用於此角色的歌曲"), ensure_ascii=False), "utf-8")
+    consent.derive(d / "voice.wav", rec); o = d / ("original" + Path(rec).suffix); shutil.copy(rec, o); consent.derive(o, rec); (d / "consent.json").write_text(json.dumps(dict(when=time.strftime("%Y-%m-%d %H:%M"), statement=said), ensure_ascii=False), "utf-8")
     return r
 
 
 def main():
     utf8()
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("cmd", choices=["list", "show", "voice", "new", "sample"]); a.add_argument("name", nargs="?"); a.add_argument("file", nargs="?"); a.add_argument("--consent", action="store_true"); a.add_argument("--model"); a.add_argument("--look", default=""); a.add_argument("--yes", action="store_true")
+    a.add_argument("cmd", choices=["list", "show", "voice", "new", "sample"]); a.add_argument("name", nargs="?"); a.add_argument("file", nargs="?"); a.add_argument("--said", help="本人在錄音裡說的同意句"); a.add_argument("--proof", help="同意另外錄一段時的檔案"); a.add_argument("--model"); a.add_argument("--look", default=""); a.add_argument("--yes", action="store_true")
     o = a.parse_args()
     try:
         if o.cmd == "list":
@@ -79,7 +78,7 @@ def main():
         elif o.cmd == "show":
             r = get(o.name)
         elif o.cmd == "voice":
-            r = voice(o.name, o.file, o.consent)
+            r = voice(o.name, o.file, o.said, o.proof)
         elif o.cmd == "sample":
             if not o.yes:
                 raise MusicError("範例角色約 14 MB，使用者同意下載後再加 --yes。")

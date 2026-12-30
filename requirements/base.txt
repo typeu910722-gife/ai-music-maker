@@ -1,0 +1,3 @@
+# 基本：所有功能都要。Python 3.10 以上
+numpy>=1.26,<3
+imageio-ffmpeg>=0.5,<1

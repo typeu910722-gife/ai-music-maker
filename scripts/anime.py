@@ -8,7 +8,7 @@
 import argparse, json, math, os, sys, time, urllib.request, zlib
 from pathlib import Path
 import numpy as np
-from common import HOME, MusicError, utf8
+from common import HOME, MusicError, utf8, reexec
 
 HF = "https://huggingface.co/"
 FILES = {"animagine.safetensors": HF + "cagliostrolab/animagine-xl-4.0/resolve/main/animagine-xl-4.0-opt.safetensors", "lightning8.safetensors": HF + "ByteDance/SDXL-Lightning/resolve/main/sdxl_lightning_8step_lora.safetensors",
@@ -33,13 +33,8 @@ def setup():
         p = models() / k
         if p.exists():
             continue
-        p.parent.mkdir(parents=True, exist_ok=True)
-        t = p.with_suffix(p.suffix + ".part")
-        print(f"下載 {k} …", flush=True)
-        with urllib.request.urlopen(u) as r, open(t, "wb") as f:
-            while (b := r.read(1 << 22)):
-                f.write(b)
-        os.replace(t, p)
+        import fetch
+        print(f"下載 {k} …", flush=True); fetch.link(u, p)
     return dict(folder=str(models()), ready=True)
 
 
@@ -479,7 +474,7 @@ def act(fn, only=None, redo=False):
 
 
 def main():
-    utf8()
+    utf8(); reexec("sing", "torch", "diffusers")
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("cmd", choices=["setup", "test", "paint", "act"]); a.add_argument("file", nargs="?"); a.add_argument("-o", "--out", default="test.png"); a.add_argument("--shots"); a.add_argument("--redo", action="store_true"); a.add_argument("--seed", type=int); a.add_argument("--steps", type=int, default=8)
     o = a.parse_args()

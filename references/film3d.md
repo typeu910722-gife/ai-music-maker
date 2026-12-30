@@ -1,28 +1,28 @@
 # 高畫質 3D MV（film3d.py）
 
-範例分鏡在 `examples/今晚開拍/film.json`，主角用 `character.py sample --yes` 下載的 CC0 範例歌手。
+範例分鏡在 `examples/今晚開拍/film.json`，主角用 `ai_music.py character sample --yes` 下載的 CC0 範例歌手。
 
 ## 三層做法
 1. **底片**：Blender 用光線追蹤把場景算成幾張定點照片（顏色＋距離）。每個鏡頭 1 到 6 張。
 2. **運鏡**：`toon.c` 依照距離把底片搬到每一格的攝影機位置，前後景會真的錯開。
 3. **演員**：讀 VRM 角色，擺姿勢、對嘴、眨眼，用動畫上色器逐格畫，再加影子、濕地倒影、景深、雨和光暈。
 
-所以沒有顯示卡也做得完：兩核心 CPU、1080p、3 分鐘的片大約 4 小時。有 NVIDIA 顯示卡時改用 `film3d.py shoot`，每一格都整張光線追蹤，畫面最真實。
+所以沒有顯示卡也做得完：兩核心 CPU、1080p、3 分鐘的片大約 4 小時。有 NVIDIA 顯示卡時改用 `ai_music.py film shoot`，每一格都整張光線追蹤，畫面最真實。
 
 ## 需要
-- 裝了這些的 Python：`pip install bpy numpy pillow opencv-python-headless OpenEXR`（bpy 要配合它支援的 Python 版本，`engine.py install 3d-hq` 會處理）
+- 裝了這些的 Python：`pip install bpy numpy pillow opencv-python-headless OpenEXR`（bpy 要配合它支援的 Python 版本，`ai_music.py engine install 3d-hq` 會處理）
 - C 編譯器（gcc 或 clang）。Windows 沒有的話用 `shoot`。
 - 嘴型要 `pip install pypinyin`
 
 ## 步驟
-1. `mv.py align 人聲.wav 歌詞.txt -o lyrics.json`。先用 demucs 分出人聲再對，準很多。逐句檢查，沒抓到的手動補。
-2. 抓節拍：`beats.py song.wav -o beats.json --bpm 速度`。看它給的 `sections`（段落）和 `cuts`（建議切點），排出鏡頭表。
-3. 寫 `film.json`，`film3d.py mouth film.json` 算嘴型。
-4. **自動檢查構圖**：`film3d.py check film.json`，一支片約 1 到 3 分鐘，會列出臉被擋住、頭被切到、太靠邊的鏡頭。前景故意走過的可以不理，其他先改好再往下，省下重算底片的時間。
+1. `ai_music.py mv align 人聲.wav 歌詞.txt -o lyrics.json`。先用 demucs 分出人聲再對，準很多。逐句檢查，沒抓到的手動補。
+2. 抓節拍：`ai_music.py beats song.wav -o beats.json --bpm 速度`。看它給的 `sections`（段落）和 `cuts`（建議切點），排出鏡頭表。
+3. 寫 `film.json`，`ai_music.py film mouth film.json` 算嘴型。
+4. **自動檢查構圖**：`ai_music.py film check film.json`，一支片約 1 到 3 分鐘，會列出臉被擋住、頭被切到、太靠邊的鏡頭。前景故意走過的可以不理，其他先改好再往下，省下重算底片的時間。
 5. **先試拍**（同時只跑一個大工作，換聲和算圖一起跑會把記憶體吃光）：每個鏡頭 `plates` 設 `[0.6]`，`plates --size 640x360 --samples 4`，再 `draw --still --at .6 --size 960x540`，把全部畫面排成一張表檢查：頭有沒有切到、有沒有東西擋住臉、夠不夠亮。
 6. 正式算：`plates --size 1600x900 --samples 6`，再 `draw --size 1920x1080`。中斷了重跑同一行會接著做。
 7. **看動態**：每支 `clips/` 至少看開頭、中間、結尾三格。常見毛病：背景有半透明的重影（加底片）、道具擋住臉（移攝影機）、中途失焦。改完只重畫那幾個鏡頭：`plates --shots 11,24 --redo`，再 `draw --shots 11,24 --redo`。
-8. 分鏡 JSON 交給 `mv.py render` 上字幕和音樂（每個鏡頭會自動用 `clips/鏡號.mp4`）。
+8. 分鏡 JSON 交給 `ai_music.py mv render` 上字幕和音樂（每個鏡頭會自動用 `clips/鏡號.mp4`）。
 
 ## film.json
 最外層：`title audio duration bpm lyrics actor（角色名字，或 VRM 檔路徑） actor_name（場記板上的名字，可不填） fonts（可不填，會自動找系統中文字型；要指定就寫 [粗體, 圓體]，ttc 用 [路徑, 編號]） exposure haze（遠景霧氣 0 到 1） grade（City Pop 色調 0 到 1） beats（節拍檔） react（跟拍強度） shots`
@@ -90,4 +90,4 @@
 ## 角色
 任何 VRM 0.x 角色都能用（VRoid Studio 免費做的也可以），先確認授權允許。材質名字含 `METAL` 會畫成金屬，含 `GLASS` 會畫成透明鏡片，適合眼鏡和項鍊。
 
-使用者想要「像自己」的角色時，請他給本人的照片，抓髮型、眼鏡、眉眼、穿著這些一眼認得的特徵，再畫成動畫的比例，不要硬做寫實臉。做好先給他看定裝照，他滿意了再算整支片。照片和模型只放在他自己的資料夾。用 `character.py new` 建好固定角色後，`film.json` 的 `actor` 直接寫角色名字。片名和角色名字會自動寫在場記板和海報上。
+使用者想要「像自己」的角色時，請他給本人的照片，抓髮型、眼鏡、眉眼、穿著這些一眼認得的特徵，再畫成動畫的比例，不要硬做寫實臉。做好先給他看定裝照，他滿意了再算整支片。照片和模型只放在他自己的資料夾。用 `ai_music.py character new` 建好固定角色後，`film.json` 的 `actor` 直接寫角色名字。片名和角色名字會自動寫在場記板和海報上。

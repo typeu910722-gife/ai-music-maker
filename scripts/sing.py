@@ -9,10 +9,9 @@ import argparse, gc, json, os, sys, time, urllib.error, urllib.request
 from pathlib import Path
 import numpy as np
 from anime import device, models, st_get, st_open, torch_
-from common import MusicError, load, save_wav, utf8
+from common import MusicError, load, save_wav, utf8, reexec
 from song import simp
 
-HF = "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/main/"
 DIT = "acestep-v15-turbo"
 FILES = [f"{DIT}/config.json", f"{DIT}/silence_latent.pt", f"{DIT}/model.safetensors", "vae/config.json", "vae/diffusion_pytorch_model.safetensors"] + [f"Qwen3-Embedding-0.6B/{f}" for f in ("config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "merges.txt", "vocab.json", "model.safetensors")]
 
@@ -22,25 +21,10 @@ def root():
 
 
 def setup():
+    import fetch
     for f in FILES:
-        p = root() / f
-        if p.exists():
-            continue
-        p.parent.mkdir(parents=True, exist_ok=True)
-        t = p.with_suffix(p.suffix + ".part")
-        for i in range(8):
-            try:
-                with urllib.request.urlopen(HF + f) as r, open(t, "wb") as w:
-                    while (b := r.read(1 << 22)):
-                        w.write(b)
-                os.replace(t, p); print("完成", f, flush=True)
-                break
-            except urllib.error.HTTPError as e:
-                if e.code == 404 and f.endswith(("special_tokens_map.json", "merges.txt", "vocab.json")):
-                    break
-                if e.code != 429 or i == 7:
-                    raise MusicError(f"下載 {f} 失敗（{e.code}）")
-                time.sleep(int(e.headers.get("Retry-After") or 35))                       # 網站請我們等，就照它說的等
+        if f in fetch.LOCK["models"]["ACE-Music/Ace-Step1.5"]["files"]:
+            fetch.hf("ACE-Step/Ace-Step1.5", f, root() / f)
     return dict(folder=str(root()), ready=True)
 
 
@@ -228,7 +212,7 @@ def sing(style, lyrics, seconds=180, out="song.wav", bpm=None, key=None, lang="z
 
 
 def main():
-    utf8()
+    utf8(); reexec("sing", "torch", "diffusers")
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("cmd", choices=["setup", "make", "redo"]); a.add_argument("src", nargs="?"); a.add_argument("--style"); a.add_argument("--lyrics"); a.add_argument("--seconds", type=float, default=180); a.add_argument("-o", "--out", default="song.wav")
     a.add_argument("--plan", help="acestep.cpp 的計畫檔"); a.add_argument("--bpm", type=int); a.add_argument("--key"); a.add_argument("--lang", default="zh"); a.add_argument("--seed", default="1", help="可用逗號給好幾個，一次唱幾版"); a.add_argument("--start", type=float); a.add_argument("--end", type=float)

@@ -30,7 +30,7 @@ static void shadow_map(int nt,const float*P,const int*mt,const Mat*M,const Lit*L
     int x0=fmaxf(0,floorf(fminf(q[0][0],fminf(q[1][0],q[2][0])))),x1=fminf(SN-1,ceilf(fmaxf(q[0][0],fmaxf(q[1][0],q[2][0])))),y0=fmaxf(0,floorf(fminf(q[0][1],fminf(q[1][1],q[2][1])))),y1=fminf(SN-1,ceilf(fmaxf(q[0][1],fmaxf(q[1][1],q[2][1]))));
     for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){float px=x+.5f,py=y+.5f;float a=((q[1][0]-px)*(q[2][1]-py)-(q[2][0]-px)*(q[1][1]-py))/A,b=((q[2][0]-px)*(q[0][1]-py)-(q[0][0]-px)*(q[2][1]-py))/A,c2=1-a-b;if(a<0||b<0||c2<0)continue;float z=a*q[0][2]+b*q[1][2]+c2*q[2][2];float*s=SM+y*SN+x;if(z<*s)*s=z;} } }
 static float shade(const float*p,float bias){float e[3]={p[0]-smO[0],p[1]-smO[1],p[2]-smO[2]};float x=DOT(e,smB)*smS+SN/2,y=DOT(e,smB+3)*smS+SN/2,z=DOT(e,smB+6)-bias;float s=0;
-  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){int a=(int)(x+i*1.3f),b=(int)(y+j*1.3f);if(a<0||b<0||a>=SN||b>=SN){s+=1;continue;}s+=SM[b*SN+a]>z;}return s/9;}
+  for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){int a=(int)(x+i*1.25f),b=(int)(y+j*1.25f);if(a<0||b<0||a>=SN||b>=SN){s+=1;continue;}s+=SM[b*SN+a]>z;}return s/25;}
 static inline void dirto(const float*l,const float*p,float*d){for(int i=0;i<3;i++)d[i]=l[i]-p[i];float n=1/sqrtf(DOT(d,d)+1e-9f);for(int i=0;i<3;i++)d[i]*=n;}
 static void lit(const Mat*m,const Lit*L,const float*c,const float*p,const float*nn,const float*V,float*o){
   float n[3]={nn[0],nn[1],nn[2]};
@@ -51,6 +51,7 @@ static void lit(const Mat*m,const Lit*L,const float*c,const float*p,const float*
   float edge=(m->type==1||m->type==2)?K*(1-K)*4*.16f:0;                                                 // 明暗交界的暖紅
 
   if(m->type==4){B=0;rim*=.2f;}
+  if(m->type==0&&DOT(n,V)<-.04f){K*=.25f;B=0;rim=0;}                                                      // 看到布的裡面：當成陰影，才不會亮出一塊
   static const float st[8][3]={{.80f,.80f,1.06f},{1.02f,.70f,.80f},{1.04f,.74f,.84f},{.92f,.78f,1.12f},{1,1,1},{1,1,1},{1,1,1},{1,1,1}};
   for(int i=0;i<3;i++){float a=(L->gnd[i]*(1-up)+L->amb[i]*up)*(st[m->type][i]*(1-K)+K);
     o[i]=c[i]*(a+L->ck[i]*K+L->cf[i]*F+L->cs[i]*S+L->ce[i]*E+L->cb[i]*B*.55f)+L->cb[i]*rim*(.16f+c[i]*.95f)+sp*(m->type==3?(c[i]*2.2f+.16f)*(L->ck[i]+.35f*L->cf[i]+.12f):L->ck[i])+(i==0?edge*c[0]:i==2?-edge*.10f*c[2]:-edge*.28f*c[1]); } }
@@ -83,7 +84,7 @@ void toon(int nt,const float*P,const float*N,const float*U,const int*mt,const Ma
           float p[3],n[3];const float*Q=P+9*t,*Nn=N+9*t;for(int k=0;k<3;k++){p[k]=Q[k]*w0+Q[3+k]*w1+Q[6+k]*w2;n[k]=Nn[k]*w0+Nn[3+k]*w1+Nn[6+k]*w2;}
           if(mir&&p[2]<.004f)continue;
           float*o=rgba+4*i; if(pass==1){ if(m->mode==1&&T[3]<.5f)continue; for(int k=0;k<3;k++)o[k]=T[k]*.045f+(k==2?.0045f:.0025f);o[3]=1;zb[i]=z;continue;}
-          float V[3]={C->pos[0]-p[0],C->pos[1]-p[1],(mir?-C->pos[2]:C->pos[2])-p[2]};float q=1/sqrtf(DOT(V,V));for(int k=0;k<3;k++)V[k]*=q; if(DOT(n,V)<0&&!front)for(int k=0;k<3;k++)n[k]=-n[k];
+          float V[3]={C->pos[0]-p[0],C->pos[1]-p[1],(mir?-C->pos[2]:C->pos[2])-p[2]};float q=1/sqrtf(DOT(V,V));for(int k=0;k<3;k++)V[k]*=q; if(DOT(n,V)<0&&!front&&M[mt[t]].type!=0)for(int k=0;k<3;k++)n[k]=-n[k];
           float R[3];lit(m,L,T,p,n,V,R);
           if(pass==2){float al=T[3];for(int k=0;k<3;k++)o[k]=o[k]*(1-al)+R[k]*al;o[3]=o[3]+al*(1-o[3]);if(zb[i]>1e8f&&al>.5f)zb[i]=z;}
           else{for(int k=0;k<3;k++)o[k]=R[k];o[3]=1;zb[i]=z;} } } }

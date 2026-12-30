@@ -1,0 +1,7 @@
+-r base.txt
+# 畫 MV、對歌詞、品質檢查
+skia-python>=138,<200
+opencc-python-reimplemented==0.1.7
+faster-whisper==1.2.1
+pypinyin==0.56.0
+praat-parselmouth==0.4.7

@@ -1,0 +1,8 @@
+# 高畫質 3D 的獨立環境（Python 3.13）
+bpy==5.3.1
+numpy==2.5.5
+imageio-ffmpeg==0.8.2
+pillow==13.0.0
+opencv-python-headless==5.1.0.95
+OpenEXR==3.5.5
+pypinyin==0.56.0

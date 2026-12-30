@@ -3,6 +3,7 @@ import json, os, re, shutil, subprocess, sys, wave
 from pathlib import Path
 import numpy as np
 
+VERSION = "1.1.0"
 SR = 44100
 HOME = Path(os.environ.get("AI_MUSIC_HOME") or Path.home() / "ai-music")
 CONFIG = HOME / "config.json"
@@ -10,6 +11,20 @@ CONFIG = HOME / "config.json"
 
 class MusicError(Exception):
     """給使用者看得懂的錯誤，訊息會直接轉達。"""
+
+
+def env_python(name):
+    """每個大功能各有一個獨立的 Python 環境，不動使用者原本的"""
+    return HOME / "engines" / name / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def reexec(name, *mods):
+    """這個 Python 缺套件、而獨立環境已經裝好時，換過去重跑同一行"""
+    import importlib.util as u
+    py = env_python(name)
+    if all(u.find_spec(m) for m in mods) or not py.is_file() or os.environ.get("AI_MUSIC_ENV") == name:
+        return
+    sys.exit(subprocess.run([str(py), *sys.argv], env={**os.environ, "AI_MUSIC_ENV": name}).returncode)
 
 
 def utf8():

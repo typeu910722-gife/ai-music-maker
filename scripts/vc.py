@@ -4,13 +4,12 @@
   python vc.py convert 導唱人聲.wav 聲音樣本.wav -o 換聲.wav [--steps 30] [--semi 0]
 只能用使用者本人的聲音，而且要有本人的同意。沒有顯示卡也能跑，3 分鐘的歌大約要十幾分鐘到半小時。
 套件裝在自己的環境裡，不會動到使用者原本的 Python；要指定別的 Python 就設環境變數 SEEDVC_PYTHON。"""
-import argparse, io, json, os, shutil, subprocess, sys, tarfile, time, urllib.request
+import argparse, json, os, shutil, subprocess, sys, time
 from pathlib import Path
 import numpy as np
 from common import HOME, MusicError, load, save_wav, utf8
 
 ROOT = Path(os.environ.get("SEEDVC_DIR") or HOME / "engines" / "seed-vc")
-HF = "https://huggingface.co/%s/resolve/main/%s"
 FILES = {"local/bigvgan/config.json": ("nvidia/bigvgan_v2_44khz_128band_512x", "config.json"), "local/bigvgan/bigvgan_generator.pt": ("nvidia/bigvgan_v2_44khz_128band_512x", "bigvgan_generator.pt"), "local/whisper/config.json": ("openai/whisper-small", "config.json"), "local/whisper/preprocessor_config.json": ("openai/whisper-small", "preprocessor_config.json"),
          "local/whisper/model.safetensors": ("openai/whisper-small", "model.safetensors"), "local/dit.pth": ("Plachta/Seed-VC", "DiT_seed_v2_uvit_whisper_base_f0_44k_bigvgan_pruned_ft_ema_v2.pth"), "local/dit.yml": ("Plachta/Seed-VC", "config_dit_mel_seed_uvit_whisper_base_f0_44k.yml"), "local/rmvpe.pt": ("lj1995/VoiceConversionWebUI", "rmvpe.pt"), "local/campplus.bin": ("funasr/campplus", "campplus_cn_common.bin")}
 
@@ -28,7 +27,7 @@ def make_env():
     uv = shutil.which("uv"); pip = [uv, "pip", "install", "--python", str(py)] if uv else [str(py), "-m", "pip", "install"]
     torch = ["torch", "torchaudio"] + ([] if sys.platform == "darwin" else ["--index-url", ix])
     for c in ([uv, "venv", "--allow-existing", "--python", "3.11", str(d)] if uv else [sys.executable, "-m", "venv", str(d)], [*pip, *torch],
-              [*pip, "librosa", "munch", "einops", "transformers==4.46.3", "soundfile", "pyyaml", "huggingface_hub", "hydra-core", "descript-audio-codec", "imageio-ffmpeg"]):
+              [*pip, "-r", str(Path(__file__).resolve().parent.parent / "requirements" / "voice-swap.txt")]):
         if subprocess.run(c).returncode:
             raise MusicError("換聲工具的套件沒有裝成功，看上面最後幾行的原因。")
 
@@ -37,20 +36,11 @@ def setup():
     make_env()
     ROOT.mkdir(parents=True, exist_ok=True)
     if not (ROOT / "inference.py").exists():
-        b = urllib.request.urlopen("https://codeload.github.com/Plachtaa/seed-vc/tar.gz/refs/heads/main", timeout=120).read()
-        with tarfile.open(fileobj=io.BytesIO(b)) as t:
-            for m in t.getmembers():
-                m.name = "/".join(m.name.split("/")[1:])
-                if m.name:
-                    t.extract(m, ROOT, filter="data")
+        import fetch
+        fetch.repo("Plachtaa/seed-vc", ROOT)
     for k, (r, f) in FILES.items():
-        p = ROOT / k
-        if not p.exists():
-            p.parent.mkdir(parents=True, exist_ok=True); q = p.with_suffix(".part")
-            with urllib.request.urlopen(HF % (r, f), timeout=120) as u, open(q, "wb") as o:
-                while (x := u.read(1 << 22)):
-                    o.write(x)
-            os.replace(q, p); print("下載完成", f, flush=True)
+        import fetch
+        fetch.hf(r, f, ROOT / k)
     return dict(folder=str(ROOT), ready=True)
 
 
@@ -104,7 +94,10 @@ def split(x, sr, longest=16.0):
     return [(a * h, min(len(x), b * h)) for a, b in S]
 
 
-def convert(src, ref, out, steps=30, semi=0, cfg=.7):
+def convert(src, ref, out, steps=30, semi=0, cfg=.7, backing=None, shift=None):
+    """backing：伴奏，給了就先把音高線鎖到調內的音再唱。shift：[[開始秒, 結束秒, 半音], ...] 只移某一段"""
+    import consent
+    consent.need(ref)                                                                        # 沒有本人同意的聲音，一律不換
     if not (ROOT / "local/dit.pth").exists():
         raise MusicError("還沒下載換聲工具，先執行 vc.py setup。")
     try:
@@ -112,11 +105,14 @@ def convert(src, ref, out, steps=30, semi=0, cfg=.7):
     except ImportError:                                                                     # 這個 Python 沒有套件：換成專用環境再跑一次
         if not env().is_file() or Path(sys.executable).absolute() == env().absolute():
             raise MusicError("換聲工具的環境不完整，再執行一次 vc.py setup。")
-        r = subprocess.run([str(env()), __file__, "convert", str(src), str(ref), "-o", str(out), "--steps", str(steps), f"--semi={semi}", "--cfg", str(cfg)])
+        r = subprocess.run([str(env()), __file__, "convert", str(src), str(ref), "-o", str(out), "--steps", str(steps), f"--semi={semi}", "--cfg", str(cfg), *(["--backing", str(backing)] if backing else []), *(["--shift", json.dumps(shift)] if shift else [])])
         if r.returncode:
             raise MusicError("換聲沒有成功，看上面最後幾行的原因。")
         return dict(file=str(out))
-    src, ref, out = (str(Path(p).resolve()) for p in (src, ref, out)); here = os.getcwd()
+    src, ref, out = (str(Path(p).resolve()) for p in (src, ref, out)); here = os.getcwd(); song_key = None
+    if backing:
+        import tune
+        song_key = tune.key(load(backing, 44100, mono=True)[0]); print("伴奏的調：" + song_key["name"], flush=True)
     import torch, soundfile as sf
     sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
     if not hasattr(torch.jit, "script"):                                                    # 新版 PyTorch 拿掉了這個加速功能，不影響結果
@@ -135,18 +131,33 @@ def convert(src, ref, out, steps=30, semi=0, cfg=.7):
     import inference
     got = {}
     inference.torchaudio.save = lambda p, w, sr, **k: got.update(w=w.numpy(), sr=sr)
+    now = dict(t=0.0, n=0)
+
+    def hook(m):
+        m = list(m); f0 = m[2]
+
+        def g(w, **k):                                                                      # 每段會叫兩次：先是樣本，再來才是要換的歌
+            f = f0(w, **k); now["n"] += 1
+            if now["n"] % 2 == 0:
+                if song_key:
+                    f = tune.tune_f0(f, song_key["scale"], song_key["offset"], .01).astype(np.float32)
+                T = now["t"] + np.arange(len(f)) * .01
+                for a_, b_, s_ in shift or []:
+                    f = np.where((T >= a_) & (T < b_) & (f > 1), f * 2 ** (s_ / 12), f).astype(np.float32)
+            return f
+        m[2] = g; return tuple(m)
     lm, box = inference.load_models, {}                                                      # 模型只載入一次
-    inference.load_models = lambda q: box.setdefault("m", None) or box.update(m=lm(q)) or box["m"]
+    inference.load_models = lambda q: box.setdefault("m", None) or box.update(m=hook(lm(q))) or box["m"]
     a = argparse.Namespace(source=src, target=ref, output=str(ROOT / "local/out"), diffusion_steps=steps, length_adjust=1.0, inference_cfg_rate=cfg, f0_condition=True, auto_f0_adjust=False, semi_tone_shift=semi, checkpoint=None, config=None, fp16=torch.cuda.is_available())
     a.target = ref = best_ref(ref, str(Path(out + ".ref.wav")))
-    t = time.time(); sr = 44100; x = load(src, sr, mono=True)[0].astype(np.float32); S = split(x, sr); pd = Path(out + ".parts"); key = f"{steps}_{semi}_{cfg}_{len(x)}_{len(S)}_{os.path.getsize(ref)}"
+    t = time.time(); sr = 44100; x = load(src, sr, mono=True)[0].astype(np.float32); S = split(x, sr); pd = Path(out + ".parts"); key = f"{steps}_{semi}_{cfg}_{bool(backing)}_{shift}_{len(x)}_{len(S)}_{os.path.getsize(ref)}"
     if not (pd / "key.txt").exists() or (pd / "key.txt").read_text() != key:
         shutil.rmtree(pd, ignore_errors=True); pd.mkdir(parents=True); (pd / "key.txt").write_text(key)
     y = np.zeros(len(x), np.float32)
     for i, (p, q) in enumerate(S):                                                          # 一句一句換、換完就存，中斷了重跑會接著做
         f = pd / f"{i:03d}.npy"
         if not f.exists():
-            s = str(pd / "in.wav"); save_wav(s, np.stack([x[p:q]] * 2), sr, 24); a.source = s; got.clear(); inference.main(a); w = got["w"].reshape(-1)
+            s = str(pd / "in.wav"); save_wav(s, np.stack([x[p:q]] * 2), sr, 24); a.source = s; now.update(t=p / sr, n=0); got.clear(); inference.main(a); w = got["w"].reshape(-1)
             if got["sr"] != sr:
                 import librosa
                 w = librosa.resample(w, orig_sr=got["sr"], target_sr=sr)
@@ -159,13 +170,18 @@ def convert(src, ref, out, steps=30, semi=0, cfg=.7):
     return dict(file=out, seconds=round(time.time() - t))
 
 
+def sample(rec, out):
+    import consent
+    consent.need(rec); r = pick(rec, out); consent.derive(out, rec); return r
+
+
 def main():
     utf8()
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("cmd", choices=["setup", "ref", "convert"]); a.add_argument("src", nargs="?"); a.add_argument("ref", nargs="?"); a.add_argument("-o", "--out", default="out.wav"); a.add_argument("--steps", type=int, default=30); a.add_argument("--cfg", type=float, default=.7, help="越高咬字越清楚，太高會不自然"); a.add_argument("--semi", type=int, default=0)
+    a.add_argument("cmd", choices=["setup", "ref", "convert"]); a.add_argument("src", nargs="?"); a.add_argument("ref", nargs="?"); a.add_argument("-o", "--out", default="out.wav"); a.add_argument("--steps", type=int, default=30); a.add_argument("--backing", help="伴奏音檔：先把音高鎖準再唱"); a.add_argument("--shift", type=json.loads, help="只移某一段，例如 [[121,125,-12]]"); a.add_argument("--cfg", type=float, default=.7, help="越高咬字越清楚，太高會不自然"); a.add_argument("--semi", type=int, default=0)
     o = a.parse_args()
     try:
-        r = setup() if o.cmd == "setup" else pick(o.src, o.out) if o.cmd == "ref" else convert(o.src, o.ref, o.out, o.steps, o.semi, o.cfg)
+        r = setup() if o.cmd == "setup" else sample(o.src, o.out) if o.cmd == "ref" else convert(o.src, o.ref, o.out, o.steps, o.semi, o.cfg, o.backing, o.shift)
         print(json.dumps(r, ensure_ascii=False, indent=1))
     except MusicError as e:
         sys.exit(f"錯誤：{e}")

@@ -25,7 +25,7 @@ def tools():
         T("check_voice", "看錄音夠不夠、哪幾段要重錄、訓練進度如何。", dict(name=s), ["name"]),
         T("train_voice", "用本人的錄音訓練歌聲模型，在背景執行，通常要幾十分鐘到幾小時。", dict(name=s, epochs=D(i, "預設 300")), ["name"]),
         T("character", "查使用者的固定歌手：模型、造型和聲音設定好了沒。幫固定歌手做歌或 MV 前先呼叫，不要重新設計。不填名字會列出所有角色。", dict(name=D(s, "角色名字"))),
-        T("character_voice", "把使用者本人的清唱存成固定歌手的聲音，之後每首歌共用。只能用本人的聲音，而且本人要同意。", dict(name=D(s, "角色名字"), recording=D(s, "錄音檔路徑，清唱 1 到 3 分鐘"), is_own_voice_and_agreed=D(b, "使用者已說明是本人聲音並同意")), ["name", "recording", "is_own_voice_and_agreed"]),
+        T("character_voice", "把使用者本人的清唱存成固定歌手的聲音，之後每首歌共用。只能用本人的聲音，而且本人要同意。", dict(name=D(s, "角色名字"), recording=D(s, "錄音檔路徑，清唱 1 到 3 分鐘"), said=D(s, "本人在錄音裡親口說的同意句，照他說的填，不能替他填"), proof=D(s, "同意另外錄成一個檔時的路徑")), ["name", "recording", "said"]),
         T("swap_voice", "免訓練換聲：把導唱的人聲（先分離出來）換成固定歌手的聲音。會回傳 job。第一次用要先裝工具：使用者同意下載約 2.5 GB 後填 install=true。", dict(name=D(s, "角色名字"), vocals=D(s, "分離後的人聲音檔"), backing=D(s, "伴奏音檔。填了會直接混成完整的歌"), bpm=D(n, "歌曲速度，填了混音會加一點跟拍的回音"), out=D(s, "輸出音檔"), install=D(b, "使用者已同意下載換聲工具")), ["name"]),
         T("make_song_demo", "寫好的歌詞變成完整的歌，並用本人的聲音唱，混音成可以發布的 demo。要等一段時間，會先回傳 job，再用 job_status 查。", dict(title=D(s, "歌名"), style=D(s, "英文曲風描述：曲風、情緒、樂器、人聲"), lyrics=D(s, "完整歌詞，段落用 [Verse] [Chorus] [Bridge] 標記，必須是原創"), voice=D(s, "用哪個訓練好的聲音；不填就用 AI 歌手"), seconds=D(n, "歌曲長度"), bpm=D(i, "速度"), key=D(s, "調性"), lang=D(s, "歌詞語言代碼，中文是 zh")), ["title", "style", "lyrics"]),
         T("find_beats", "聽歌抓節拍，給 MV 分鏡用：速度、重拍、段落、建議切點。寫分鏡前先呼叫，鏡頭才切得準。", dict(audio=D(s, "音檔路徑"), bpm=D(n, "做歌時設定的速度，知道就填，比較準"), out=D(s, "輸出的節拍檔，放在分鏡旁邊，例如 beats.json")), ["audio"]),
@@ -126,7 +126,7 @@ def call(name, a, wait=False):
         return character.get(a["name"]) if a.get("name") else dict(characters=character.names())
     if name == "character_voice":
         import character
-        return character.voice(a["name"], a["recording"], a.get("is_own_voice_and_agreed") is True)
+        return character.voice(a["name"], a["recording"], a.get("said"), a.get("proof"))
     if name == "swap_voice":
         import character, vc
         if a.get("install") is True:
@@ -142,7 +142,7 @@ def call(name, a, wait=False):
             if not a.get("backing"):
                 return vc.convert(a["vocals"], c["voice_file"], out)
             import mix
-            v = str(Path(out).with_suffix("")) + "_人聲.wav"; vc.convert(a["vocals"], c["voice_file"], v)
+            v = str(Path(out).with_suffix("")) + "_人聲.wav"; vc.convert(a["vocals"], c["voice_file"], v, backing=a["backing"])
             return {**mix.mix(v, a["backing"], out, like=a["vocals"], tempo=a.get("bpm")), "vocal": v}
         return go(work)
     if name == "job_status":

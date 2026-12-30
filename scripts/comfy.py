@@ -9,11 +9,16 @@ from common import MusicError, utf8
 
 URL = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
 CKPT = "animagine-xl-4.0-opt.safetensors"
-SRC = "https://huggingface.co/cagliostrolab/animagine-xl-4.0/resolve/main/" + CKPT
 WAN = dict(unet="wan2.2_ti2v_5B_fp16.safetensors", clip="umt5_xxl_fp8_e4m3fn_scaled.safetensors", vae="wan2.2_vae.safetensors", lora="Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.safetensors")
 
 
+def remote():
+    return (urllib.parse.urlparse(URL).hostname or "") not in ("127.0.0.1", "localhost", "::1")
+
+
 def req(path, body=None, raw=False, timeout=30, head=None):
+    if body is not None and remote() and os.environ.get("COMFYUI_REMOTE_OK") != "1":              # 遠端：歌詞和畫面會離開這台電腦
+        raise MusicError(f"ComfyUI 的網址是遠端（{URL}），分鏡描述和圖片會傳到那台主機。先告訴使用者並取得同意，再設定環境變數 COMFYUI_REMOTE_OK=1。")
     d = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
     try:
         with urllib.request.urlopen(urllib.request.Request(URL + path, d, head or {"Content-Type": "application/json"}), timeout=timeout) as r:
@@ -50,12 +55,8 @@ def fetch_checkpoint():
     if not d or not (Path(d) / "models").is_dir():
         raise MusicError("請用環境變數 COMFYUI_DIR 指出 ComfyUI 的資料夾（裡面有 models），才能把模型放進去。")
     p = Path(d) / "models" / "checkpoints" / CKPT
-    if not p.exists():
-        t = p.with_suffix(".part")
-        with urllib.request.urlopen(SRC) as r, open(t, "wb") as f:
-            while (b := r.read(1 << 22)):
-                f.write(b)
-        os.replace(t, p)
+    import fetch
+    fetch.hf("cagliostrolab/animagine-xl-4.0", CKPT, p)
     return str(p)
 
 

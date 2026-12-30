@@ -151,13 +151,16 @@ def separator():
         return [sys.executable, "-m", "demucs"]
     if shutil.which("demucs"):
         return ["demucs"]
+    from common import env_python
+    if (env_python("sing").parents[1] / "ok").exists():
+        return [str(env_python("sing")), "-m", "demucs"]
     return None
 
 
 def split(path, out, model="htdemucs_ft"):
     s = separator()
     if not s:
-        raise MusicError("要分離人聲，請先安裝：pip install demucs")
+        raise MusicError("要分離人聲，跟使用者說大小，他同意後執行 ai_music.py install sing --yes")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     r = subprocess.run(s + ["-n", model, "--two-stems", "vocals", "--float32", "-o", str(out / "_d"), str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")

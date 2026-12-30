@@ -5,7 +5,7 @@
   python engine.py draw 分鏡.json [--shots 3,4] [--still]   用選好的程式畫鏡頭，之後照常 mv.py render"""
 import argparse, json, os, platform, shutil, subprocess, sys
 from pathlib import Path
-from common import HOME, MusicError, config, utf8
+from common import HOME, MusicError, config, env_python, utf8
 
 HERE = Path(__file__).resolve().parent
 ASK = dict(question="這支 MV 你想要 2D 動畫還是 3D 動畫？", options=[
@@ -51,12 +51,34 @@ def blender():
 def paint_ready():
     import anime
     need = [k for k in anime.FILES if not (anime.models() / k).exists()]
-    try:
-        import importlib.util as u
-        lib = [m for m in ("torch", "diffusers", "transformers", "cv2") if u.find_spec(m) is None]
-    except Exception:
-        lib = ["torch"]
-    return need, lib
+    import importlib.util as u
+    lib = [m for m in ("torch", "diffusers", "transformers", "cv2") if u.find_spec(m) is None]
+    return need, [] if lib and env_ok("sing") else lib
+
+
+REQ = HERE.parent / "requirements"
+ENVS = dict(sing=("3.12", "sing.txt", "import torch, diffusers, transformers, cv2"), blender=("3.13", "blender.txt", "import bpy, cv2, OpenEXR, PIL"))
+
+
+def env_ok(name):
+    return env_python(name).is_file() and (env_python(name).parents[1] / "ok").exists()
+
+
+def make_env(name):
+    """獨立環境：版本照 requirements/ 鎖定，不碰使用者原本的 Python"""
+    ver, req, test = ENVS[name]; d = env_python(name).parents[1]; py = env_python(name); uv = shutil.which("uv")
+    if not uv and "%d.%d" % sys.version_info[:2] != ver:
+        raise MusicError(f"這個功能的環境要用 Python {ver}。請先安裝 uv（https://docs.astral.sh/uv/ ，免費，會自動準備正確的 Python），或改用 Python {ver} 執行。")
+    pip = [uv, "pip", "install", "--python", py] if uv else [py, "-m", "pip", "install"]; g = gpu()
+    steps = [[uv, "venv", "--allow-existing", "--python", ver, d] if uv else [sys.executable, "-m", "venv", d]]
+    if name == "sing":
+        steps.append([*pip, "torch", *([] if sys.platform == "darwin" else ["--index-url", "https://download.pytorch.org/whl/" + ("cu128" if g and g["vram_gb"] else "cpu")])])
+    steps += [[*pip, "-r", REQ / req], [py, "-c", test]]
+    for c in steps:
+        r = run(*c, timeout=7200)
+        if not r or r.returncode:
+            raise MusicError("安裝沒有成功：" + (r.stderr[-300:] if r else "逾時或找不到程式"))
+    (d / "ok").write_text("ok")
 
 
 def status(kind):
@@ -87,13 +109,10 @@ def status(kind):
 
 def bpy_env():
     """獨立的 Python 環境，裡面有 Blender 模組和合成需要的套件"""
-    d = env3d().parents[1]; pk = ["bpy", "numpy", "imageio-ffmpeg", "pillow", "opencv-python-headless", "OpenEXR", "pypinyin"]
-    if shutil.which("uv"):
-        r = run("uv", "venv", "--allow-existing", "--python", "3.13", d, timeout=1200) and run("uv", "pip", "install", "--python", env3d(), *pk, timeout=3600)
-    else:
-        r = run(sys.executable, "-m", "venv", d, timeout=600) and run(env3d(), "-m", "pip", "install", *pk, timeout=3600)
-    t = run(env3d(), "-c", "import bpy, cv2, OpenEXR, PIL", timeout=120)
-    return bool(r and not r.returncode and t and not t.returncode), (r.stderr[-200:] if r else "")
+    try:
+        make_env("blender"); return True, ""
+    except MusicError as e:
+        return False, str(e)
 
 
 def install(kind, yes):
@@ -104,6 +123,14 @@ def install(kind, yes):
         if not ok:
             raise MusicError("高畫質 3D 的環境沒有裝成功：" + why)
         return dict(engine="3d-hq", ready=True, python=str(env3d()))
+    if kind == "sing":                                                                      # AI 唱歌：獨立環境加 ACE-Step 模型
+        import sing
+        if not env_ok("sing"):
+            make_env("sing")
+        return dict(sing.setup(), python=str(env_python("sing")))
+    if kind == "swap":
+        import vc
+        return vc.setup()
     if status(kind)["ready"]:
         return dict(status(kind), note="已經裝好，不用再下載")
     if kind == "2d":
@@ -112,14 +139,8 @@ def install(kind, yes):
         if c:                                                                               # 使用者自己的 ComfyUI：只放模型，不改設定、不重開
             comfy.fetch_checkpoint()
         else:
-            _, lib = paint_ready()
-            if lib:
-                g = gpu()
-                ix = ["--index-url", "https://download.pytorch.org/whl/cu128"] if g and g["vram_gb"] else []
-                for a in (["torch", *ix], ["diffusers", "transformers", "accelerate", "safetensors", "opencv-python-headless"]):
-                    r = run(sys.executable, "-m", "pip", "install", *a, timeout=7200)
-                    if not r or r.returncode:
-                        raise MusicError("安裝 Python 套件失敗：" + (r.stderr[-300:] if r else "找不到 pip"))
+            if not env_ok("sing"):
+                make_env("sing")
             anime.setup()
         return status(kind)
     s = platform.system()
@@ -165,7 +186,7 @@ def draw(board, shots=None, still=False, extra=()):
     elif s["via"] == "ComfyUI":
         c = [sys.executable, str(HERE / "comfy.py"), "paint", p, *o, *extra]
     else:
-        c = [sys.executable, str(HERE / "anime.py"), "paint", p, *o, *extra]
+        c = [str(env_python("sing")) if env_ok("sing") else sys.executable, str(HERE / "anime.py"), "paint", p, *o, *extra]
     if subprocess.run(c).returncode:
         raise MusicError("有鏡頭沒畫好，看上面最後幾行的原因。")
     return dict(engine=k, folder=str(Path(p).parent), next="打開檢查畫面，再 mv.py sheet、mv.py render")
@@ -177,8 +198,8 @@ def main():
     a.add_argument("cmd", choices=["ask", "choose", "status", "install", "draw"]); a.add_argument("arg", nargs="?"); a.add_argument("--yes", action="store_true"); a.add_argument("--shots"); a.add_argument("--still", action="store_true")
     o, extra = a.parse_known_args()
     try:
-        if o.cmd in ("choose", "install") and o.arg not in (("2d", "3d", "3d-hq") if o.cmd == "install" else ("2d", "3d")):
-            raise MusicError("請寫 2d 或 3d")
+        if o.cmd in ("choose", "install") and o.arg not in (("2d", "3d", "3d-hq", "sing", "swap") if o.cmd == "install" else ("2d", "3d")):
+            raise MusicError("請寫 2d 或 3d（install 還可以寫 3d-hq、sing、swap）")
         if o.cmd == "choose":
             config(mv_engine=o.arg)
         r = ASK if o.cmd == "ask" else install(o.arg, o.yes) if o.cmd == "install" else draw(o.arg, o.shots, o.still, extra) if o.cmd == "draw" else status(o.arg or config().get("mv_engine") or "2d")

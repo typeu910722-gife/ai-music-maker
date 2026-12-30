@@ -1,0 +1,10 @@
+# AI 唱歌、分離人聲、2D 出圖共用的獨立環境（Python 3.12）。PyTorch 由安裝程式依顯示卡另外裝
+transformers==5.27.1
+diffusers==0.43.0
+accelerate==1.16.0
+safetensors==0.8.0
+opencv-python-headless==5.1.0.95
+demucs==4.1.0
+opencc-python-reimplemented==0.1.7
+praat-parselmouth==0.4.7
+imageio-ffmpeg==0.8.2

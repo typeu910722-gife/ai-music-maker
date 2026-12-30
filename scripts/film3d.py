@@ -97,6 +97,9 @@ def shoot(a):
     import actor3d, street3d
     from common import ffmpeg
     fn = Path(a.file).resolve(); d = fn.parent; b = json.loads(fn.read_text("utf-8"))
+    if not a.still and not a.shots and a.cmd in ("draw", "shoot"):                              # 背景可以先算，人物跟著歌走，要等歌定案
+        import project
+        project.gate(fn, d / b["audio"] if b.get("audio") else None)
     import stage3d
     ly = b.get("lyrics"); stage3d.timing(b, d)
     import beats
