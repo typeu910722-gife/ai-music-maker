@@ -6,7 +6,9 @@ ROOT = Path(__file__).resolve().parents[1]; S = ROOT / "scripts"; T = Path(tempf
 os.environ.update(AI_MUSIC_HOME=str(T / "home"), PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8"); sys.path.insert(0, str(S)); sys.dont_write_bytecode = True
 import numpy as np
 import ai_music, consent, fetch, project, tune
-from common import MusicError, save_wav
+from common import MusicError, save_wav, utf8
+
+utf8()
 
 N = []
 

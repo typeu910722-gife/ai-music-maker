@@ -285,6 +285,8 @@ def check(sc, T, pose, now, act, co):
 
 
 def main():
+    from common import utf8
+    utf8()
     av = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("cmd", choices=["mouth", "check", "plates", "draw", "shoot"]); p.add_argument("file"); p.add_argument("--shots"); p.add_argument("--still", action="store_true"); p.add_argument("--at", type=float, default=.5); p.add_argument("--size", default="1920x1080"); p.add_argument("--fps", type=int, default=24)
