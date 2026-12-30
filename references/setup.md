@@ -12,7 +12,7 @@
 
 - **不會動到使用者原本的 Python**：大型功能都裝在 `~/ai-music/engines/` 裡各自的環境，刪掉資料夾就等於解除安裝。基本和 MV 那兩份請裝在 venv 裡。建議先裝 [uv](https://docs.astral.sh/uv/)，它會自動準備對的 Python 版本。
 - **版本固定**：模型在 `scripts/models.lock.json` 釘住版本，下載後驗證檢查碼，不符就刪掉。Blender 用 winget 或 brew 裝時是當時的最新版，`3d-hq` 才是固定版本。PyTorch 依顯示卡選版本，沒有釘死。
-- 畫 MV 需要繁體中文字型。Windows 和 Mac 內建就能用，Linux 請裝 Noto CJK。
+- 畫 MV 需要繁體中文字型。Windows 和 Mac 內建就能用，Linux 請裝 Noto CJK；沒有桌面的 Linux 還要 `libegl1`、`libgl1`。
 
 ### 2D 或 3D 的程式
 由 `ai_music.py engine` 處理，不用自己一個個裝：

@@ -76,7 +76,7 @@ def c7():
     for k in ai_music.MAP:
         if k in ("film", "music"):
             continue
-        r = subprocess.run([sys.executable, str(S / "ai_music.py"), k, "--help"], capture_output=True, text=True, encoding="utf-8"); assert r.returncode == 0, (k, r.stderr[-300:])
+        r = subprocess.run([sys.executable, str(S / "ai_music.py"), k, "--help"], capture_output=True, text=True, encoding="utf-8"); assert r.returncode == 0, (k, r.stderr.strip()[-160:])
     assert ai_music.doctor()["python_ok"]; assert ai_music.plans()["swap"]["download_gb"] > 1
 
 
