@@ -18,13 +18,15 @@ def lyric_text(p):
 
 
 def words(path, lines):
-    """語音辨識聽到的字，有多少跟歌詞同音。歌聲本來就難辨識，0.6 以上就算清楚"""
+    """語音辨識聽到的字，有多少跟歌詞同音。歌聲本來就難辨識，AI 導唱約 0.8，換聲後約 0.7"""
     from faster_whisper import WhisperModel
     from pypinyin import lazy_pinyin
     r = subprocess.run([ffmpeg(), "-v", "error", "-i", str(path), "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], capture_output=True); x = np.frombuffer(r.stdout, np.float32)
-    h = "".join(s.text for s in WhisperModel("small", device="cpu", compute_type="int8").transcribe(x, beam_size=3, vad_filter=True, condition_on_previous_text=False)[0])
-    f = lambda t: lazy_pinyin("".join(re.findall(r"[\w]", t))); a, b = f("".join(q["text"] for q in lines)), f(h)
-    return round(sum(m.size for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()) / max(1, len(a)), 2)
+    m = WhisperModel("small", device="cpu", compute_type="int8"); f = lambda t: lazy_pinyin("".join(re.findall(r"[\w]", t))); hit = lambda a, b: sum(q.size for q in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks())
+    G = [lines[i:i + 3] for i in range(0, len(lines), 3)] if "start" in lines[0] else [lines]; got = n = 0
+    for g in G:                                                                             # 有時間的歌詞三句一段來聽，整首一起聽分數會忽高忽低
+        s = x[int(max(0, g[0]["start"] - .4) * 16000):int((g[-1]["end"] + .5) * 16000)] if "start" in g[0] else x; a = f("".join(q["text"] for q in g)); b = f("".join(q.text for q in m.transcribe(s, beam_size=3, condition_on_previous_text=False)[0])); got += hit(a, b); n += len(a)
+    return round(got / max(1, n), 2)
 
 
 def check(song, vocal=None, backing=None, lyrics=None):

@@ -61,7 +61,7 @@ python scripts/ai_music.py music --call make_instrumental --args "{\"style\":\"l
 1. `ai_music.py plan swap` 說明大小，同意後 `ai_music.py install swap --yes`
 2. `ai_music.py consent grant 錄音 --name 暱稱 --said "他說的同意句"`，再 `ai_music.py swap ref 錄音 -o 樣本.wav` 挑出最好的一段
 3. 用 demucs 把導唱分成人聲和伴奏，`ai_music.py swap convert 人聲.wav 樣本.wav -o 換聲.wav --backing 伴奏.wav`。`--backing` 不要省：它會先把音高鎖到調上再唱，不給的話句尾和轉音會飄
-4. `ai_music.py tune polish 換聲.wav 伴奏.wav -o 修好.wav` 把殘留的小偏差收回來
+4. `ai_music.py tune polish 換聲.wav 伴奏.wav --like 原導唱人聲.wav -o 修好.wav` 把殘留的偏差收回來，旋律以導唱為準
 5. `ai_music.py mix 修好.wav 伴奏.wav --like 原導唱人聲.wav --tempo 速度 -o 歌.wav`。`--like` 也不要省：它會補回換聲缺的 1 到 6 kHz，不然咬字會被伴奏蓋掉
 
 假音很高又虛的地方，用 `--shift "[[開始秒,結束秒,-12]]"` 只把那幾秒降八度，改成真聲。咬字不清楚就換 `--cfg 1.0` 再跑一遍，逐句挑清楚的拼起來。像不像本人要請他自己聽；想更像，再走上面的完整訓練。

@@ -1,6 +1,6 @@
 """歌聲音準：找出伴奏的調、把飄掉的音高線拉回音符上，保留自然抖音。
   python tune.py check 人聲.wav 伴奏.wav [--lyrics lyrics.json]       每一句離音多少，列出要修的
-  python tune.py polish 人聲.wav 伴奏.wav -o 修好.wav                換聲後的微調（要 pip install praat-parselmouth）
+  python tune.py polish 人聲.wav 伴奏.wav --like 導唱.wav -o 修好.wav  換聲後的微調（要 pip install praat-parselmouth）
 換聲前就鎖準：vc.py convert ... --backing 伴奏.wav"""
 import argparse, json, sys
 
@@ -30,7 +30,7 @@ def cents(f, z=0.0):
     return np.where(f > 1, 1200 * np.log2(np.maximum(f, 1) / 440) - z, np.nan)
 
 
-def notes(c, scale, dt, stay=11.0, off=45.0):
+def notes(c, scale, dt, stay=5.0, off=25.0):
     """把音高線變成一個一個的音符（維特比：不會因為抖音就跳來跳去）"""
     lo, hi = int(np.nanmin(c) // 100) - 2, int(np.nanmax(c) // 100) + 3; S = np.arange(lo, hi + 1); pen = np.array([0 if s % 12 in scale else (off / 28) ** 2 for s in S]); E = np.minimum(((c[:, None] - S * 100) / 28) ** 2, 40) + pen
     J = stay * (.01 / dt) ** 0 * (1 - np.eye(len(S))) + .25 * np.abs(S[:, None] - S[None]); E *= dt / .01; B = np.zeros(E.shape, int); v = E[0]
@@ -96,10 +96,18 @@ def report(v, k, lines=None, dt=.005):
     return R
 
 
-def polish(v, k, amount=.85, dt=.005):
+def polish(v, k, amount=.85, dt=.005, like=None):
+    """like：原本的導唱。給了就以它的旋律為準，不會把音拉到隔壁去"""
     import parselmouth
     from parselmouth.praat import call
-    T, f = pitch(v, dt); c = cents(f, k["offset"]); t = target(c, k["scale"], dt, amount=amount, vibrato=.8, glide=.05); q = np.where(np.isnan(c), 0, t - np.nan_to_num(c)); q = np.clip(q, -80, 80); q = smooth(q, .03 / dt)
+    T, f = pitch(v, dt); c = cents(f, k["offset"]); t = target(c, k["scale"], dt, amount=amount, vibrato=.8, glide=.05); q = np.where(np.isnan(c), 0, t - np.nan_to_num(c))
+    if like is not None:
+        g = cents(pitch(like, dt)[1], k["offset"]); g = np.pad(g, (0, max(0, len(c) - len(g))), constant_values=np.nan)[:len(c)]; m = target(g, k["scale"], dt, amount=1, vibrato=0, glide=.05); both = ~np.isnan(m) & ~np.isnan(c); e = np.zeros(len(c))
+        e[both] = (m[both] - c[both] + 600) % 1200 - 600                                    # 降過八度的段落也對得上
+        for a, b in runs(both):                                                             # 只修慢的偏移，抖音留給歌手
+            e[a:b] = smooth(e[a:b], .11 / dt) if (b - a) * dt > .06 else 0
+        q = np.where(both, np.where(np.abs(e) < 260, e * amount, 0), q)
+    q = np.clip(q, -200, 200); q = smooth(q, .03 / dt)
     m = call(parselmouth.Sound(v.astype(np.float64), SR), "To Manipulation", .005, 70, 900); p = call(m, "Extract pitch tier"); n = call("Create PitchTier", "x", 0, len(v) / SR)
     for i in range(1, call(p, "Get number of points") + 1):
         a = call(p, "Get time from index", i); call(n, "Add point", a, call(p, "Get value at index", i) * 2 ** (float(np.interp(a, T, q)) / 1200))
@@ -108,12 +116,12 @@ def polish(v, k, amount=.85, dt=.005):
 
 
 def main():
-    utf8(); p = argparse.ArgumentParser(); p.add_argument("cmd", choices=["check", "polish"]); p.add_argument("vocal"); p.add_argument("backing"); p.add_argument("-o", "--out"); p.add_argument("--lyrics"); p.add_argument("--amount", type=float, default=.85); a = p.parse_args()
+    utf8(); p = argparse.ArgumentParser(); p.add_argument("cmd", choices=["check", "polish"]); p.add_argument("vocal"); p.add_argument("backing"); p.add_argument("-o", "--out"); p.add_argument("--lyrics"); p.add_argument("--like", help="原本的導唱人聲，旋律以它為準"); p.add_argument("--amount", type=float, default=.85); a = p.parse_args()
     v = load(a.vocal, SR, mono=True)[0]; k = key(load(a.backing, SR, mono=True)[0]); L = json.load(open(a.lyrics, encoding="utf-8")) if a.lyrics else None
     if a.cmd == "polish":
         if not a.out:
             raise MusicError("要用 -o 指定輸出檔。")
-        v = polish(v, k, a.amount); save_wav(a.out, np.stack([v, v]), SR, 24)
+        v = polish(v, k, a.amount, like=load(a.like, SR, mono=True)[0] if a.like else None); save_wav(a.out, np.stack([v, v]), SR, 24)
     R = report(v, k, L); print(json.dumps(dict(key=k["name"], off_percent=round(float(np.mean([r["off_percent"] for r in R]))), fix=[r for r in R if r["off_percent"] > 25]), ensure_ascii=False, indent=1))
 
 

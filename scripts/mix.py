@@ -71,6 +71,7 @@ def conv(x, h):
 def voice_chain(v, ref=None, room=.16, tempo=None):
     v = bell(band(v, 85), [(260, -1.5, .7), (3200, 1.5, .8), (11000, 1.0, .8)])
     if ref is not None:
+        e = level(ref[:len(v)], 256, 2048); g = np.clip((e / (np.percentile(e, 95) + 1e-9) - .012) / .02, 0, 1); k = np.ones(int(.09 * SR / 256) | 1); g = np.convolve(np.pad(g, len(k) // 2, "edge"), k / k.sum(), "valid"); v = v * np.clip(spread(np.clip(g * 1.6, 0, 1), len(v), 256), 0, 1)      # 導唱沒在唱的地方，換聲留下的雜音壓掉
         v = follow(bright(v, ref), ref)
     s = level(band(v, 5200, 10500), 128, 512); full = level(v, 128, 512); over = np.clip(20 * np.log10(s / (full * .38 + 1e-6)), 0, 8); v = v - band(v, 5200) * (1 - spread(10 ** (-smooth(over, .002, .04, 128) / 20), len(v)))   # 齒音太尖才壓
     e = level(v); p = np.percentile(e, 90); db = 20 * np.log10(smooth(e, .006, .14, 128) / p + 1e-9); v = v * spread(10 ** (-np.clip(db + 6, 0, None) * (1 - 1 / 2.6) / 20), len(v)) * 10 ** (3 / 20)
